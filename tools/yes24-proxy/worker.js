@@ -1,5 +1,10 @@
 /**
- * Book Stack 예스24 Open API 프록시 — Cloudflare Worker
+ * Book Stack · 최애의 독서(favorbook) 공용 예스24 Open API 프록시 — Cloudflare Worker
+ *
+ * 이 Worker 하나를 Book Stack(hwiruruk.github.io)과 최애의 독서 편집기
+ * (favorbook.co.kr)가 함께 쓴다. 예스24 경로(/goods/itemList, /goods/itemDetail)의
+ * 동작은 두 저장소의 예전 코드와 똑같고, /library/* 경로만 추가됐다. 그래서 이
+ * 파일로 교체해도 최애의 독서 쪽 검색은 그대로 동작한다.
  *
  * 왜 필요한가:
  * 예스24 Open API는 발급받은 API Key를 `X-Api-Key` 요청 헤더에 담아 인증한다.
@@ -26,8 +31,8 @@
  *      YES24_API_KEY   = 예스24 개발자센터(developers.yes24.com)에서 발급받은
  *                        API Key (Secret으로 추가 — 절대 평문 Variable로 넣지
  *                        말 것. Encrypt 체크박스를 켜서 저장)
- *      ALLOWED_ORIGIN  = https://hwiruruk.github.io,http://localhost:8000
- *                        (콤마 구분. Book Stack을 띄우는 모든 출처를 적을 것.
+ *      ALLOWED_ORIGIN  = https://hwiruruk.github.io,https://favorbook.co.kr,http://localhost:8000,http://localhost:8765
+ *                        (콤마 구분. 이 Worker를 부르는 모든 출처를 적을 것.
  *                        GitHub Pages는 저장소 경로와 무관하게 출처가
  *                        https://hwiruruk.github.io 하나이므로, 다른
  *                        github.io 프로젝트와 이 Worker를 함께 쓰고 있다면
@@ -114,7 +119,8 @@ export default {
 
 function corsHeaders(request, env) {
   const origin = request.headers.get('Origin') || '';
-  const allowList = ((env && env.ALLOWED_ORIGIN) || 'https://hwiruruk.github.io,http://localhost:8000')
+  // ALLOWED_ORIGIN이 비어 있어도 두 서비스가 모두 동작하도록 기본값에 둘 다 넣어 둔다
+  const allowList = ((env && env.ALLOWED_ORIGIN) || 'https://hwiruruk.github.io,https://favorbook.co.kr,http://localhost:8000,http://localhost:8765')
     .split(',').map(s => s.trim()).filter(Boolean);
   const allow = allowList.includes(origin) ? origin : allowList[0];
   return {

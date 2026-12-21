@@ -6,6 +6,19 @@
 마세요"**라고 못박고 있습니다. 그래서 이 Worker가 API Key를 서버(Worker)에만
 보관하고, Book Stack은 Worker를 통해서만 예스24 API를 호출합니다.
 
+## 최애의 독서와 같이 쓰는 경우
+
+이 Worker는 최애의 독서 편집기(favorbook.co.kr)와 함께 쓸 수 있습니다. 예스24 경로
+(`/goods/itemList`, `/goods/itemDetail`)는 최애의 독서 저장소의 `tools/yes24-proxy/worker.js`와
+동작이 똑같고, 도서관 확인용 `/library/*` 경로만 추가됐습니다. 그래서 이 파일로 교체해도
+최애의 독서 쪽 책 검색은 영향을 받지 않습니다.
+
+- `ALLOWED_ORIGIN`에는 두 서비스의 출처가 모두 있어야 합니다:
+  `https://hwiruruk.github.io,https://favorbook.co.kr,http://localhost:8000,http://localhost:8765`
+  (값을 비워 두면 위 목록이 기본값으로 쓰입니다.)
+- 나중에 최애의 독서 저장소의 예전 worker.js로 다시 배포하면 `/library/*` 경로가 사라집니다.
+  두 저장소의 worker.js를 같은 내용으로 맞춰 두는 것을 권장합니다.
+
 ## 배포 (10분, 한 번만)
 
 1. https://dash.cloudflare.com → **Workers & Pages** → **Create** → **Create Worker**
@@ -16,7 +29,7 @@
    - `YES24_API_KEY` = 예스24 개발자센터(developers.yes24.com)에서 발급받은 API Key
      — 반드시 **Secret**으로 추가하세요(Encrypt 옵션 체크). 절대 평문 Variable로
      저장하지 마세요.
-   - `ALLOWED_ORIGIN` = `https://hwiruruk.github.io,http://localhost:8000`
+   - `ALLOWED_ORIGIN` = `https://hwiruruk.github.io,https://favorbook.co.kr,http://localhost:8000,http://localhost:8765`
      (콤마 구분, Book Stack을 띄울 모든 출처를 적습니다. GitHub Pages는 저장소
      경로와 무관하게 출처가 `https://hwiruruk.github.io` 하나이므로, 다른
      github.io 프로젝트에서 이미 같은 Worker를 쓰고 있다면 등록이 이미
