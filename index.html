@@ -704,6 +704,8 @@
         const UI_KEY = 'bookstack_ui';
         const SETTINGS_KEY = 'bookstack_settings';
         const SEOUL_REGION = '11'; // 도서관 정보나루 지역코드: 11 = 서울
+        // 이 버전보다 오래된 Worker는 정보나루 406 문제가 있어 다시 배포가 필요하다
+        const MIN_WORKER_VERSION = '2026-12-21.2';
 
         const hipColors = ['#ffffff', '#00ff88', '#3a86ff', '#ff006e', '#8338ec', '#ffbe0b', '#adb5bd', '#ff5400', '#00f5d4', '#9d4edd'];
         // 책장을 접었을 때 보여 줄 "줄" 수 (보기 모드별). 책 개수가 아니라 실제 줄 기준이라
@@ -1616,7 +1618,7 @@
             if (!lib) {
                 seoulHtml = focusHtml = '<small>아직 확인하지 않았어요.</small>';
             } else if (lib.error) {
-                seoulHtml = focusHtml = `<small style="color:var(--danger)">확인 실패: ${esc(lib.error)}</small>`;
+                seoulHtml = focusHtml = `<small style="color:var(--danger)">확인 실패: ${esc(lib.error)}</small><br><small>${esc(displayDate(lib.checkedAt))}에 시도한 결과예요. Worker를 고쳤다면 [도서관 다시 확인]을 눌러 주세요.</small>`;
             } else if (lib.notFound) {
                 seoulHtml = focusHtml = '<small>도서관 정보나루에서 이 책을 찾지 못했어요. 아래 ISBN을 직접 넣고 다시 확인해 보세요.</small>';
             } else {
@@ -1695,6 +1697,9 @@
                 const body = await res.json().catch(() => null);
                 if (body && body.errorCode === 'PROXY_PATH') {
                     throw configError('Worker가 예전 버전이라 도서관 확인 기능이 없어요. Cloudflare에서 Worker 코드를 저장소의 최신 tools/yes24-proxy/worker.js로 바꿔 다시 배포해 주세요.');
+                }
+                if (path.startsWith('/library') && body && !(body.worker >= MIN_WORKER_VERSION)) {
+                    throw configError('Cloudflare Worker가 아직 최신 코드가 아니에요(정보나루 406 수정 전 버전). Worker의 Edit code에서 저장소의 최신 tools/yes24-proxy/worker.js로 통째로 바꾸고 Deploy해 주세요.');
                 }
                 if (body && body.errorCode === 'PROXY_CONFIG') throw configError(body.message);
                 if (!body || body.success !== true) throw new Error(body?.message || `HTTP ${res.status}`);
