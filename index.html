@@ -357,6 +357,11 @@
         .chip-seoul { border-color: #3a86ff; color: #7aa9ff; }
         .chip-millie { border-color: #ffbe0b; color: #ffbe0b; }
         .chip-univ { border-color: #9d4edd; color: #c08cf0; }
+        .chip-ebook { border-color: #00f5d4; color: #00f5d4; }
+        .chip-ebook-loan { background: #00f5d4; border-color: #00f5d4; color: #000; font-weight: 700; }
+        a.chip { text-decoration: none; cursor: pointer; }
+        a.chip:hover { filter: brightness(1.2); text-decoration: underline; }
+        .lib-note { display: block; margin-top: 4px; }
         .chip-none { border-color: #2a2a2a; color: #666; }
         .book-overlay .chips { margin-top: 6px; }
         .avail-section { border: 1px solid #222; border-radius: 10px; padding: 14px 16px; margin-bottom: 20px; }
@@ -642,6 +647,10 @@
                 <input id="sFocus" placeholder="구로구" autocomplete="off">
                 <small>서울 공공도서관 가운데 주소에 이 이름이 들어간 도서관을 따로 모아 보여주고, 대출 가능 여부도 확인할 수 있어요.</small>
             </label>
+            <label class="field">우리 지역 전자도서관 주소
+                <input id="sEbookUrl" placeholder="https://ebook.guro.go.kr/elibrary-front/main.ink" autocomplete="off">
+                <small>교보 전자도서관(주소에 /elibrary-front/가 들어간 곳)이면 전자책 소장·대출 현황을 자동으로 확인해요. 비워 두면 전자책 줄을 숨깁니다.</small>
+            </label>
             <div class="field-group-title">대학 전자도서관</div>
             <label class="field">이름
                 <input id="sUnivName" placeholder="예: OO대 전자도서관" autocomplete="off">
@@ -704,8 +713,8 @@
         const UI_KEY = 'bookstack_ui';
         const SETTINGS_KEY = 'bookstack_settings';
         const SEOUL_REGION = '11'; // 도서관 정보나루 지역코드: 11 = 서울
-        // 이 버전보다 오래된 Worker는 정보나루 406 문제가 있어 다시 배포가 필요하다
-        const MIN_WORKER_VERSION = '2026-12-21.2';
+        // 이 버전보다 오래된 Worker는 정보나루 406 문제가 있거나 전자도서관 조회가 없어 다시 배포가 필요하다
+        const MIN_WORKER_VERSION = '2026-12-21.3';
 
         const hipColors = ['#ffffff', '#00ff88', '#3a86ff', '#ff006e', '#8338ec', '#ffbe0b', '#adb5bd', '#ff5400', '#00f5d4', '#9d4edd'];
         // 책장을 접었을 때 보여 줄 "줄" 수 (보기 모드별). 책 개수가 아니라 실제 줄 기준이라
@@ -733,8 +742,13 @@
             { focus: '구로구', univName: '', univUrl: '' },
             safeParse(localStorage.getItem(SETTINGS_KEY)) || {}
         );
+        const GURO_EBOOK = 'https://ebook.guro.go.kr/elibrary-front/main.ink';
         function focusLabel() { return (settings.focus || '').trim() || '내 지역'; }
         function univLabel() { return (settings.univName || '').trim() || '대학 전자도서관'; }
+        function isGuro() { return (settings.focus || '').includes('구로'); }
+        // 지역 전자도서관 주소: 한 번도 저장하지 않았으면 구로구는 구로구 전자도서관을 기본으로 쓴다
+        function ebookUrl() { return settings.ebookUrl === undefined ? (isGuro() ? GURO_EBOOK : '') : (settings.ebookUrl || ''); }
+        function ebookLabel() { return `${focusLabel()} 전자책`; }
         function getProxyUrl() { return (localStorage.getItem(YES24_PROXY_KEY) || '').trim().replace(/\/+$/, ''); }
 
         /* =========================================================
@@ -931,11 +945,11 @@
             if (!gapi.client.getToken()) return handleSessionExpired();
             setStatus("백업 중...");
 
-            let csvContent = "\uFEFFStack,Title,Author,Publisher,PubDate,AddedDate,Memo,ISBN,LocalLibraries,SeoulLibraries,Millie,University,Yes24Link\n";
+            let csvContent = "\uFEFFStack,Title,Author,Publisher,PubDate,AddedDate,Memo,ISBN,LocalLibraries,SeoulLibraries,LocalEbook,Millie,University,Yes24Link\n";
             shelves.forEach(s => s.books.forEach(b => {
                 const a = b.avail || {}, lib = a.lib && !a.lib.error ? a.lib : null;
                 const row = [s.title, b.title, b.author, b.publisher || "", b.pubDate || "", b.addedDate, b.memo, b.isbn || "",
-                    lib ? (lib.focus || []).map(l => l.name).join(' / ') : "", lib ? lib.regionCount : "", a.millie || "", a.univ || "", b.link]
+                    lib ? (lib.focus || []).map(l => l.name).join(' / ') : "", lib ? lib.regionCount : "", a.ebook || "", a.millie || "", a.univ || "", b.link]
                     .map(v => `"${(v || '').toString().replace(/"/g, '""')}"`).join(',');
                 csvContent += row + "\n";
             }));
@@ -970,6 +984,7 @@
         function openSettings() {
             document.getElementById('sProxy').value = getProxyUrl();
             document.getElementById('sFocus').value = settings.focus || '';
+            document.getElementById('sEbookUrl').value = ebookUrl();
             document.getElementById('sUnivName').value = settings.univName || '';
             document.getElementById('sUnivUrl').value = settings.univUrl || '';
             document.getElementById('settingsModal').classList.add('open');
@@ -981,6 +996,7 @@
             Object.keys(searchCache).forEach(k => delete searchCache[k]);
             const prevFocus = settings.focus;
             settings.focus = document.getElementById('sFocus').value.trim();
+            settings.ebookUrl = document.getElementById('sEbookUrl').value.trim();
             settings.univName = document.getElementById('sUnivName').value.trim();
             const rawUniv = document.getElementById('sUnivUrl').value.trim();
             const tpl = univTemplate(rawUniv);
@@ -1117,6 +1133,8 @@
                 seoul: lib ? lib.regionCount || 0 : 0,
                 focus: focusLibs.length,
                 loan: focusLibs.some(l => l.loan === true),
+                ebook: ebookUrl() ? a.ebook || '' : '',
+                ebookLoan: !!(ebookUrl() && a.ebook === 'Y' && a.ebookInfo && a.ebookInfo.loanable),
                 millie: a.millie || '',
                 univ: a.univ || ''
             };
@@ -1126,10 +1144,12 @@
             focusLoan: i => i.loan,
             focus: i => i.focus > 0,
             seoul: i => i.seoul > 0,
+            ebook: i => i.ebook === 'Y',
+            ebookLoan: i => i.ebookLoan,
             millie: i => i.millie === 'Y',
             univ: i => i.univ === 'Y',
-            anywhere: i => i.seoul > 0 || i.millie === 'Y' || i.univ === 'Y',
-            nowhere: i => i.checked && i.seoul === 0 && i.millie !== 'Y' && i.univ !== 'Y',
+            anywhere: i => i.seoul > 0 || i.ebook === 'Y' || i.millie === 'Y' || i.univ === 'Y',
+            nowhere: i => i.checked && i.seoul === 0 && i.ebook !== 'Y' && i.millie !== 'Y' && i.univ !== 'Y',
             unchecked: i => !i.checked,
             millieUnchecked: i => !i.millie,
             univUnchecked: i => !i.univ
@@ -1137,8 +1157,9 @@
         function buildAvailOptions() {
             const opts = [
                 ['all', '전체'],
-                ['focusLoan', `${focusLabel()} 지금 대출 가능`],
-                ['focus', `${focusLabel()} 도서관 소장`],
+                ['focusLoan', `${focusLabel()} 종이책 지금 대출 가능`],
+                ['focus', `${focusLabel()} 종이책 소장`],
+                ...(ebookUrl() ? [['ebookLoan', `${ebookLabel()} 지금 대출 가능`], ['ebook', `${ebookLabel()} 있음`]] : []),
                 ['seoul', '서울 공공도서관 소장'],
                 ['millie', '밀리의 서재 있음'],
                 ['univ', `${univLabel()} 있음`],
@@ -1249,8 +1270,10 @@
         function availChips(b) {
             const i = availInfo(b);
             const chips = [];
-            if (i.loan) chips.push(`<span class="chip chip-loan">${esc(focusLabel())} 대출가능</span>`);
-            else if (i.focus) chips.push(`<span class="chip chip-focus">${esc(focusLabel())} ${i.focus}곳</span>`);
+            if (i.loan) chips.push(`<span class="chip chip-loan">${esc(focusLabel())} 종이책 대출가능</span>`);
+            else if (i.focus) chips.push(`<span class="chip chip-focus">${esc(focusLabel())} 종이책 ${i.focus}곳</span>`);
+            if (i.ebookLoan) chips.push(`<span class="chip chip-ebook-loan">${esc(ebookLabel())} 대출가능</span>`);
+            else if (i.ebook === 'Y') chips.push(`<span class="chip chip-ebook">${esc(ebookLabel())}</span>`);
             if (i.seoul) chips.push(`<span class="chip chip-seoul">서울 ${i.seoul}곳</span>`);
             if (i.millie === 'Y') chips.push('<span class="chip chip-millie">밀리</span>');
             if (i.univ === 'Y') chips.push(`<span class="chip chip-univ">${esc(univLabel())}</span>`);
@@ -1605,6 +1628,53 @@
         /* =========================================================
            어디서 읽을까: 도서관 소장 확인 / 밀리 / 대학 전자도서관
         ========================================================= */
+        // 서울시교육청 도서관은 통합 목록을 쓰므로 도서관 코드(locExquery)만 바꿔 검색할 수 있다
+        const SEN_LIBS = {
+            '강남': '111003', '강동': '111004', '강서도서관 가양': '111548', '강서': '111005', '개포': '111006', '고덕': '111007',
+            '고척': '111008', '구로': '111009', '남산': '111010', '노원': '111022', '도봉': '111011', '동대문': '111012',
+            '동작': '111013', '마포평생학습관 아현': '111031', '마포': '111014', '서대문': '111016', '송파': '111030',
+            '양천': '111015', '어린이': '111017', '영등포': '111018', '용산': '111019', '정독': '111020', '종로': '111021'
+        };
+        function guroSearchUrl(b) { return `https://lib.guro.go.kr/#/search/ex?all=1|k|a|${encodeURIComponent(searchTitle(b))}&offset=0`; }
+        // 도서관 한 곳의 소장 자료 검색 페이지 (거기서 바로 대출·예약할 수 있도록)
+        function libSearchUrl(l, b) {
+            const q = encodeURIComponent(searchTitle(b));
+            const name = String(l.name || '');
+            if (/교육청/.test(name) || /sen\.go\.kr/.test(l.homepage || '')) {
+                const short = name.replace(/서울(특별)?시교육청\s*/, '');
+                const key = Object.keys(SEN_LIBS).find(k => short.replace(/\s/g, '').startsWith(k.replace(/\s/g, '')));
+                if (key) {
+                    const host = key === '구로' ? 'grlib' : 'gclib';
+                    return `https://${host}.sen.go.kr/${host}/intro/search/index.do?menu_idx=4&locExquery=${SEN_LIBS[key]}&editMode=normal&search_text=${q}`;
+                }
+            } else if (isGuro() && (!l.homepage || /guro\.go\.kr/.test(l.homepage))) {
+                return guroSearchUrl(b);
+            }
+            return safeLink(l.homepage && !/^https?:/i.test(l.homepage) ? `http://${l.homepage}` : l.homepage);
+        }
+        function kyoboBase(url) { const m = (url || '').match(/^(https?:\/\/[^/]+)\/elibrary-front\//i); return m ? m[1] : ''; }
+        function ebookSearchUrl(b) {
+            const base = kyoboBase(ebookUrl());
+            if (base) return `${base}/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt=${encodeURIComponent(searchTitle(b))}`;
+            return safeLink(ebookUrl());
+        }
+        // 전자도서관 자동 확인 결과 설명 (교보 전자도서관)
+        function kyoboInfoHtml(info, mark) {
+            if (!info) return '';
+            if (info.error) return `<small style="color:var(--danger)">자동 확인 실패: ${esc(info.error)}</small><small class="lib-note">검색해 보고 직접 표시해 두세요.</small>`;
+            const when = `<small> · ${esc(displayDate(info.checkedAt))} 확인</small>`;
+            if (!info.items || !info.items.length) {
+                return info.total
+                    ? `이 제목과 딱 맞는 책은 없어요 <small>(검색 결과 ${info.total}건 — 검색해서 직접 확인해 보세요)</small>${when}`
+                    : `없음${when}`;
+            }
+            return `<div class="lib-list">${info.items.map(it => {
+                const free = it.copies != null && it.copies > it.loaned;
+                const st = it.copies == null ? '' : free ? ` · 대출가능 (${it.copies}권 중 ${it.copies - it.loaned}권)` : ` · 대출중${it.reserved ? `, 예약 ${it.reserved}명` : ''}`;
+                return `<span class="chip ${free ? 'chip-ebook-loan' : 'chip-ebook'}">${esc(it.type || '전자책')}${st}</span>`;
+            }).join('')}</div>${when}`;
+        }
+
         function renderAvailSection() {
             const found = findBook(currentBookId);
             const box = document.getElementById('dAvail');
@@ -1612,7 +1682,7 @@
             const b = found.book;
             const a = b.avail || {};
             const lib = a.lib || null;
-            const q = encodeURIComponent(b.title || '');
+            const link = (url, text, cls = 'mini-btn') => url ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${text}</a>` : '';
 
             let seoulHtml, focusHtml, focusTools = '';
             if (!lib) {
@@ -1625,32 +1695,52 @@
                 seoulHtml = lib.regionCount
                     ? `${lib.regionCount}곳 소장 <small>· ${esc(displayDate(lib.checkedAt))} 확인</small>`
                     : `소장한 곳 없음 <small>· ${esc(displayDate(lib.checkedAt))} 확인</small>`;
-                const libs = sameFocus(lib) ? (lib.focus || []) : [];
+                // 대출 가능한 곳을 앞으로
+                const libs = sameFocus(lib) ? [...(lib.focus || [])].sort((x, y) => (y.loan === true) - (x.loan === true) || (x.loan === false) - (y.loan === false)) : [];
                 focusHtml = !sameFocus(lib) ? '<small>지역 설정이 바뀌었어요. [도서관 다시 확인]을 눌러 주세요.</small>' : libs.length
                     ? `<div class="lib-list">${libs.map(l => {
                         const cls = l.loan === true ? 'chip-loan' : l.loan === false ? 'chip-none' : 'chip-focus';
                         const st = l.loan === true ? ' · 대출가능' : l.loan === false ? ' · 대출중' : '';
-                        return `<span class="chip ${cls}">${esc(l.name)}${st}</span>`;
-                    }).join('')}</div>${lib.loanCheckedAt ? `<small>대출 상태 ${esc(lib.loanCheckedAt)} 기준</small>` : ''}`
+                        const url = libSearchUrl(l, b);
+                        return url
+                            ? `<a class="chip ${cls}" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(l.name)}에서 이 책 검색 (대출·예약)">${esc(l.name)}${st} ↗</a>`
+                            : `<span class="chip ${cls}">${esc(l.name)}${st}</span>`;
+                    }).join('')}</div><small class="lib-note">도서관 이름을 누르면 그 도서관에서 이 책을 검색해요. 로그인하면 바로 예약·상호대차를 할 수 있어요.${lib.loanCheckedAt ? ` · 대출 상태 ${esc(lib.loanCheckedAt)} 기준` : ''}</small>`
                     : '소장한 곳 없음';
                 if (libs.length) focusTools = `<button class="mini-btn" data-action="loan-check">대출 가능 확인</button>`;
             }
+            if (isGuro()) focusTools = link(guroSearchUrl(b), '구로 통합검색 ↗') + focusTools;
 
             const markBtns = src => {
                 const v = a[src] || '';
                 return `<button class="mini-btn ${v === 'Y' ? 'on-yes' : ''}" data-action="mark" data-src="${src}" data-val="Y">있음</button>
                         <button class="mini-btn ${v === 'N' ? 'on-no' : ''}" data-action="mark" data-src="${src}" data-val="N">없음</button>`;
             };
+            const markText = (src, hint) => a[src] === 'Y' ? '있음' : a[src] === 'N' ? '없음' : `<small>${hint}</small>`;
             const univUrl = sourceSearchUrl('univ', b);
+            // 자동 확인 결과가 있으면 그걸, 실패했으면 직접 표시한 값과 실패 이유를 보여 준다
+            const kyoboBody = (src, info, hint) => !info ? markText(src, hint)
+                : info.error ? (a[src] ? markText(src, '') + ' ' : '') + kyoboInfoHtml(info) : kyoboInfoHtml(info);
+
+            let ebookRow = '';
+            if (ebookUrl()) {
+                const info = a.ebookInfo;
+                const body = kyoboBody('ebook', info, kyoboBase(ebookUrl()) ? '[도서관 소장 확인]을 누르면 함께 확인해요.' : '검색해 보고 표시해 두세요.');
+                const login = /ebook\.guro\.go\.kr/.test(ebookUrl()) ? link('https://lib.guro.go.kr/#/er-sso?vendor=kyobo', '로그인 ↗') : '';
+                ebookRow = `<div class="avail-row"><span class="avail-name">${esc(ebookLabel())}<small class="lib-note">전자도서관</small></span><div class="avail-body">${body}</div>
+                    <div class="avail-tools">${link(ebookSearchUrl(b), '검색 ↗')}${login}${markBtns('ebook')}</div></div>`;
+            }
+            const univInfo = a.univInfo && kyoboBase(univTemplate()) ? a.univInfo : null;
 
             box.innerHTML = `
                 <div class="avail-head"><span>WHERE TO READ</span><button class="mini-btn" data-action="lib-check">${lib ? '도서관 다시 확인' : '도서관 소장 확인'}</button></div>
-                <div class="avail-row"><span class="avail-name">${esc(focusLabel())} 도서관</span><div class="avail-body">${focusHtml}</div><div class="avail-tools">${focusTools}</div></div>
+                <div class="avail-row"><span class="avail-name">${esc(focusLabel())} 종이책<small class="lib-note">공공도서관</small></span><div class="avail-body">${focusHtml}</div><div class="avail-tools">${focusTools}</div></div>
+                ${ebookRow}
                 <div class="avail-row"><span class="avail-name">서울 공공도서관</span><div class="avail-body">${seoulHtml}</div><div class="avail-tools"></div></div>
-                <div class="avail-row"><span class="avail-name">밀리의 서재</span><div class="avail-body">${a.millie === 'Y' ? '있음' : a.millie === 'N' ? '없음' : '<small>검색해 보고 표시해 두세요.</small>'}</div>
-                    <div class="avail-tools"><a class="mini-btn" href="${esc(sourceSearchUrl('millie', b))}" target="_blank" rel="noopener">검색 ↗</a>${markBtns('millie')}</div></div>
-                <div class="avail-row"><span class="avail-name">${esc(univLabel())}</span><div class="avail-body">${a.univ === 'Y' ? '있음' : a.univ === 'N' ? '없음' : univUrl ? '<small>검색해 보고 표시해 두세요.</small>' : '<small>⚙️ 설정에서 검색 주소를 등록하면 바로 검색할 수 있어요.</small>'}</div>
-                    <div class="avail-tools">${univUrl ? `<a class="mini-btn" href="${esc(univUrl)}" target="_blank" rel="noopener">검색 ↗</a>` : ''}${markBtns('univ')}</div></div>
+                <div class="avail-row"><span class="avail-name">밀리의 서재</span><div class="avail-body">${markText('millie', '검색해 보고 표시해 두세요.')}</div>
+                    <div class="avail-tools">${link(sourceSearchUrl('millie', b), '검색 ↗')}${markBtns('millie')}</div></div>
+                <div class="avail-row"><span class="avail-name">${esc(univLabel())}</span><div class="avail-body">${kyoboBody('univ', univInfo, univUrl ? '검색해 보고 표시해 두세요.' : '⚙️ 설정에서 검색 주소를 등록하면 바로 검색할 수 있어요.')}</div>
+                    <div class="avail-tools">${link(univUrl, '검색 ↗')}${markBtns('univ')}</div></div>
                 <div class="isbn-row">ISBN <input id="dIsbn" value="${esc(b.isbn || '')}" placeholder="자동으로 찾아요" inputmode="numeric"></div>`;
             document.getElementById('dIsbn').addEventListener('change', e => {
                 b.isbn = e.target.value.replace(/[^0-9Xx]/g, '');
@@ -1698,8 +1788,8 @@
                 if (body && body.errorCode === 'PROXY_PATH') {
                     throw configError('Worker가 예전 버전이라 도서관 확인 기능이 없어요. Cloudflare에서 Worker 코드를 저장소의 최신 tools/yes24-proxy/worker.js로 바꿔 다시 배포해 주세요.');
                 }
-                if (path.startsWith('/library') && body && !(body.worker >= MIN_WORKER_VERSION)) {
-                    throw configError('Cloudflare Worker가 아직 최신 코드가 아니에요(정보나루 406 수정 전 버전). Worker의 Edit code에서 저장소의 최신 tools/yes24-proxy/worker.js로 통째로 바꾸고 Deploy해 주세요.');
+                if (/^\/(library|ebook)/.test(path) && body && !(body.worker >= MIN_WORKER_VERSION)) {
+                    throw configError('Cloudflare Worker가 아직 최신 코드가 아니에요(전자도서관 확인 기능 추가 전 버전). Worker의 Edit code에서 저장소의 최신 tools/yes24-proxy/worker.js로 통째로 바꾸고 Deploy해 주세요.');
                 }
                 if (body && body.errorCode === 'PROXY_CONFIG') throw configError(body.message);
                 if (!body || body.success !== true) throw new Error(body?.message || `HTTP ${res.status}`);
@@ -1722,12 +1812,33 @@
                 });
                 if (d.isbn && !b.isbn) b.isbn = d.isbn;
                 b.avail.lib = { checkedAt: todayISO(), regionCount: d.regionCount || 0, focus: d.focus || [], focusName: (settings.focus || '').trim(), notFound: !!d.notFound };
-                return true;
             } catch (e) {
                 if (e.config) throw e; // 설정·배포 문제는 책에 실패로 남기지 않고 일괄 확인을 멈춘다
                 b.avail.lib = { checkedAt: todayISO(), error: e.message };
+                await checkEbooks(b);
                 return false;
             }
+            await checkEbooks(b);
+            return true;
+        }
+
+        // 교보 전자도서관(지역 전자도서관·대학 전자도서관)은 Worker가 검색 결과를 읽어 소장·대출 현황을 알려 준다.
+        // 실패해도 종이책 결과에는 영향이 없고, 직접 [있음/없음] 표시로 대신할 수 있다.
+        async function checkKyobo(b, src, base) {
+            try {
+                const d = await proxyGet('/ebook/kyobo', { site: base, title: b.title || '', author: b.author || '' });
+                const items = (d.matches || []).map(m => ({ type: m.type || '', loaned: m.loaned, copies: m.copies, reserved: m.reserved }));
+                b.avail[`${src}Info`] = { checkedAt: todayISO(), base, total: d.total || 0, items, loanable: items.some(i => i.copies != null && i.copies > i.loaned) };
+                b.avail[src] = items.length ? 'Y' : 'N';
+            } catch (e) {
+                if (e.config) throw e;
+                b.avail[`${src}Info`] = { checkedAt: todayISO(), base, error: e.message };
+            }
+        }
+        async function checkEbooks(b) {
+            const eb = kyoboBase(ebookUrl()), uv = kyoboBase(univTemplate());
+            if (eb) await checkKyobo(b, 'ebook', eb);
+            if (uv) await checkKyobo(b, 'univ', uv);
         }
 
         async function checkLibraryForCurrent() {
@@ -1903,7 +2014,8 @@
             const stale = iso => { const d = new Date(); d.setDate(d.getDate() - 30); return !iso || iso < isoOf(d); };
             const targets = shelves.flatMap(s => s.books).filter(b => {
                 const lib = b.avail && b.avail.lib;
-                return !lib || lib.error || !sameFocus(lib) || stale(lib.checkedAt);
+                const eb = kyoboBase(ebookUrl()), info = b.avail && b.avail.ebookInfo;
+                return !lib || lib.error || !sameFocus(lib) || stale(lib.checkedAt) || (eb && (!info || info.base !== eb));
             });
             if (!targets.length) return showToast('모든 책이 최근 30일 안에 확인됐어요. 한 권씩 다시 확인하려면 책 상세 창을 이용하세요.');
             if (targets.length > 50 && !confirm(`${targets.length}권을 확인합니다. 정보나루 인증키의 하루 호출 한도(기본 500회)를 꽤 쓰게 돼요. 계속할까요?`)) return;
