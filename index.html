@@ -310,6 +310,47 @@
         #dMemo:focus { border-color: var(--accent); }
         .detail-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; }
 
+        /* 책 상세: 넓은 화면에선 2단(왼쪽 책·메모 / 오른쪽 읽을 곳)으로 스크롤 없이 */
+        #bookModal { backdrop-filter: none; background: rgba(0,0,0,0.88); }
+        .detail-box.book-detail {
+            max-width: 1080px; width: 94%; max-height: 92vh; padding: 18px 26px 22px;
+            display: flex; flex-direction: column; overflow: hidden; animation-duration: 0.12s;
+        }
+        .detail-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; padding-right: 40px; font-size: 0.75rem; color: var(--text-sub); }
+        .detail-nav .mini-btn:disabled { opacity: 0.3; cursor: default; border-color: #2a2a2a; color: var(--text-sub); }
+        .book-detail .close-guide { top: 12px; right: 18px; }
+        .detail-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 24px; flex: 1; min-height: 0; }
+        .detail-main { display: flex; flex-direction: column; min-height: 0; }
+        .book-detail .detail-layout { margin-bottom: 16px; gap: 18px; }
+        .book-detail .detail-layout img { width: 96px; }
+        .book-detail .detail-info { padding-right: 0; }
+        .book-detail #dMemo { flex: 1; min-height: 120px; resize: none; }
+        .book-detail .detail-actions { margin-top: 12px; }
+        .book-detail .avail-section { margin-bottom: 0; overflow-y: auto; min-height: 0; }
+        @media (max-width: 900px) {
+            .detail-box.book-detail { display: block; overflow-y: auto; }
+            .detail-cols { display: block; }
+            .book-detail #dMemo { min-height: 140px; }
+            .book-detail .avail-section { overflow: visible; margin-bottom: 0; margin-top: 18px; }
+        }
+
+        /* 드롭다운 메뉴 (상단 메뉴 · 읽을 곳 확인) */
+        .menu-wrap { position: relative; }
+        .menu-pop {
+            display: none; position: absolute; top: calc(100% + 6px); right: 0; min-width: 260px; z-index: 10000;
+            background: #141414; border: 1px solid #333; border-radius: 12px; padding: 6px; box-shadow: 0 15px 40px rgba(0,0,0,0.8);
+        }
+        .menu-pop.open { display: block; }
+        .menu-pop button {
+            display: block; width: 100%; text-align: left; background: none; border: none; color: #ddd;
+            padding: 9px 12px; border-radius: 8px; font-size: 0.85rem; cursor: pointer; font-family: inherit; line-height: 1.4;
+        }
+        .menu-pop button:hover { background: #1f1f1f; color: var(--accent); }
+        .menu-pop button small { display: block; color: var(--text-sub); font-size: 0.72rem; margin-top: 2px; }
+        .menu-pop .menu-danger { color: var(--danger); }
+        .menu-pop hr { border: none; border-top: 1px solid #222; margin: 4px 0; }
+        body:not(.authed) .auth-only { display: none !important; }
+
         .help-fab {
             position: fixed; bottom: 30px; right: 30px; width: 56px; height: 56px;
             background: var(--accent); color: #000; border-radius: 50%;
@@ -414,7 +455,7 @@
             body { padding: 1.5rem 1rem 6rem; }
 
             header { flex-direction: column; align-items: flex-start; gap: 15px; margin-bottom: 2rem; }
-            .header-buttons { width: 100%; overflow-x: auto; padding-bottom: 5px; }
+            .header-buttons { width: 100%; flex-wrap: wrap; }
             #userActions { flex-wrap: nowrap; }
             .btn { white-space: nowrap; padding: 0.5rem 0.8rem; font-size: 0.7rem; }
 
@@ -456,6 +497,8 @@
             .avail-row { flex-wrap: wrap; }
             .avail-name { width: auto; flex: 1; }
             .avail-body { flex-basis: 100%; order: 3; }
+            .menu-pop { right: auto; left: 0; }
+            .header-buttons .menu-pop { left: auto; right: 0; }
         }
     </style>
 </head>
@@ -483,14 +526,21 @@
             </div>
             <div class="header-buttons">
                 <span id="syncStatus">준비 중...</span>
-                <button class="btn" onclick="openSettings()">⚙️ 설정</button>
                 <button id="loginBtn" class="btn" style="border-color:#3a86ff; color:#3a86ff;" onclick="handleLogin()">Google 로그인</button>
 
                 <div id="userActions" style="display:none; gap:10px; align-items:center;">
                     <button class="btn btn-accent" onclick="addShelf()">+ New Stack</button>
-                    <button class="btn" onclick="backupToSheet()">Sheet Backup</button>
-                    <button class="btn" onclick="openDrive()">Open Drive</button>
-                    <button class="btn btn-danger" onclick="handleLogout()">로그아웃</button>
+                </div>
+                <div class="menu-wrap">
+                    <button class="btn" data-action="toggle-menu" data-menu="mainMenu">☰ 메뉴</button>
+                    <div class="menu-pop" id="mainMenu">
+                        <button data-action="menu-cmd" data-cmd="settings">⚙️ 설정<small>프록시 Worker · 내 지역 · 전자도서관 주소</small></button>
+                        <button class="auth-only" data-action="menu-cmd" data-cmd="backup">📄 구글 시트로 백업</button>
+                        <button class="auth-only" data-action="menu-cmd" data-cmd="drive">📁 구글 드라이브에서 보기</button>
+                        <button data-action="menu-cmd" data-cmd="guide">❔ 사용 가이드</button>
+                        <hr class="auth-only">
+                        <button class="auth-only menu-danger" data-action="menu-cmd" data-cmd="logout">로그아웃</button>
+                    </div>
                 </div>
             </div>
         </header>
@@ -569,8 +619,10 @@
                         </select>
                     </div>
                     <div class="control-group"><label><input type="checkbox" id="optHorizontal"> 가로 정렬</label></div>
-                    <button class="btn" onclick="startReview('millie')" title="밀리의 서재에 있는지 한 권씩 빠르게 확인">📱 밀리 연속 확인</button>
-                    <button class="btn" id="libCheckAllBtn" onclick="checkAllLibraries()" title="아직 확인하지 않은 책의 도서관 소장 여부를 한꺼번에 확인">📚 도서관 소장 확인</button>
+                    <div class="menu-wrap">
+                        <button class="btn" id="libCheckAllBtn" data-action="toggle-menu" data-menu="checkMenu">🔎 읽을 곳 확인 ▾</button>
+                        <div class="menu-pop" id="checkMenu"></div>
+                    </div>
                 </div>
             </div>
             <div class="filter-summary" id="filterSummary">
@@ -602,8 +654,14 @@
 
     <!-- 책 상세 / 메모 모달 -->
     <div id="bookModal" class="modal" data-action="close-book">
-        <div class="detail-box" data-action="noop">
+        <div class="detail-box book-detail" data-action="noop">
+            <div class="detail-nav">
+                <button class="mini-btn" data-action="book-prev" id="dPrev" title="이전 책 (←)">‹ 이전 책</button>
+                <span id="dPos"></span>
+                <button class="mini-btn" data-action="book-next" id="dNext" title="다음 책 (→)">다음 책 ›</button>
+            </div>
             <button class="close-guide" data-action="close-book" title="닫기 (Esc)">✕</button>
+            <div class="detail-cols"><div class="detail-main">
             <div class="detail-layout">
                 <img id="dCover" alt="">
                 <div class="detail-info">
@@ -615,12 +673,14 @@
                     </div>
                 </div>
             </div>
-            <div class="avail-section" id="dAvail"></div>
             <div class="memo-head"><span>MEMO</span><span id="dSaveState"></span></div>
             <textarea id="dMemo" placeholder="읽고 싶은 이유, 추천해 준 사람, 떠오른 생각을 자유롭게 적어 두세요. 입력하면 자동 저장됩니다."></textarea>
             <div class="detail-actions">
                 <a id="dLink" class="btn" target="_blank" rel="noopener">예스24에서 보기 ↗</a>
                 <button class="btn btn-danger" data-action="delete-current">이 책 삭제</button>
+            </div>
+            </div>
+            <div class="avail-section" id="dAvail"></div>
             </div>
         </div>
     </div>
@@ -685,7 +745,7 @@
             </div>
             <div class="guide-item">
                 <b>5. 어디서 읽을 수 있을까 (도서관 · 밀리 · 대학)</b>
-                <p>[📚 도서관 소장 확인]을 누르면 서울 공공도서관과 내 지역(기본 구로구) 도서관 소장 여부를 한 번에 확인해요. 책 상세 창에서는 지역 도서관의 대출 가능 여부를 볼 수 있고, 밀리의 서재와 대학 전자도서관은 [검색 ↗]으로 확인한 뒤 있음/없음을 표시해 두면 됩니다. 책이 많다면 [📱 밀리 연속 확인]으로 아직 표시하지 않은 책을 한 권씩 넘기며 빠르게 표시할 수 있어요(키보드 Y/N/S). [읽을 곳] 필터로 지금 빌릴 수 있는 책, 밀리에 있는 책, 사야 하는 책만 골라 볼 수 있어요.</p>
+                <p>[🔎 읽을 곳 확인 ▾] → [도서관 · 전자도서관 자동 확인]을 누르면 서울 공공도서관, 내 지역(기본 구로구) 종이책, 지역 전자도서관과 대학 전자도서관(교보)을 한 번에 확인해요. 밀리의 서재와 자동 확인이 안 되는 전자도서관은 같은 메뉴의 [연속 확인]으로 한 권씩 넘기며 있음/없음을 표시할 수 있어요(키보드 Y/N/S). 확인한 날짜는 책 상세 창에 함께 남습니다. 상세 창에서 도서관 이름을 누르면 그 도서관 검색으로 바로 가서 대출·예약할 수 있고, ← → 키나 [이전 책 / 다음 책]으로 넘겨 볼 수 있어요.</p>
             </div>
             <div class="guide-item">
                 <b>6. 보기 모드와 정리</b>
@@ -693,7 +753,7 @@
             </div>
             <div class="guide-item">
                 <b>7. 안전한 데이터 백업</b>
-                <p>모든 기록은 구글 드라이브에 자동 저장되며, [Sheet Backup]으로 언제든 스프레드시트 사본을 만들 수 있습니다.</p>
+                <p>모든 기록은 구글 드라이브에 자동 저장되며, [☰ 메뉴 → 구글 시트로 백업]으로 언제든 스프레드시트 사본을 만들 수 있습니다.</p>
             </div>
             <p style="text-align:center; margin-top:30px; opacity:0.5; font-size:0.8rem;">즐거운 독서 여정 되시길 바랍니다. ✨</p>
         </div>
@@ -817,6 +877,7 @@
         function initLoggedOutState(message = "구글 계정으로 로그인하여 당신의 서재를 열어보세요. ✨") {
             document.getElementById('loginBtn').style.display = 'block';
             document.getElementById('userActions').style.display = 'none';
+            document.body.classList.remove('authed');
             document.getElementById('mainContent').style.display = 'none';
             const msg = document.getElementById('loginMessage');
             msg.style.display = 'block';
@@ -844,6 +905,7 @@
         async function afterLoggedIn() {
             document.getElementById('loginBtn').style.display = 'none';
             document.getElementById('userActions').style.display = 'flex';
+            document.body.classList.add('authed');
             document.getElementById('mainContent').style.display = 'block';
             document.getElementById('loginMessage').style.display = 'none';
             setStatus("Connecting...");
@@ -945,11 +1007,11 @@
             if (!gapi.client.getToken()) return handleSessionExpired();
             setStatus("백업 중...");
 
-            let csvContent = "\uFEFFStack,Title,Author,Publisher,PubDate,AddedDate,Memo,ISBN,LocalLibraries,SeoulLibraries,LocalEbook,Millie,University,Yes24Link\n";
+            let csvContent = "\uFEFFStack,Title,Author,Publisher,PubDate,AddedDate,Memo,ISBN,LocalLibraries,SeoulLibraries,LibraryChecked,LocalEbook,EbookChecked,Millie,MillieChecked,University,UniversityChecked,Yes24Link\n";
             shelves.forEach(s => s.books.forEach(b => {
                 const a = b.avail || {}, lib = a.lib && !a.lib.error ? a.lib : null;
                 const row = [s.title, b.title, b.author, b.publisher || "", b.pubDate || "", b.addedDate, b.memo, b.isbn || "",
-                    lib ? (lib.focus || []).map(l => l.name).join(' / ') : "", lib ? lib.regionCount : "", a.ebook || "", a.millie || "", a.univ || "", b.link]
+                    lib ? (lib.focus || []).map(l => l.name).join(' / ') : "", lib ? lib.regionCount : "", a.lib ? a.lib.checkedAt : "", a.ebook || "", checkedOn(a, 'ebook'), a.millie || "", checkedOn(a, 'millie'), a.univ || "", checkedOn(a, 'univ'), b.link]
                     .map(v => `"${(v || '').toString().replace(/"/g, '""')}"`).join(',');
                 csvContent += row + "\n";
             }));
@@ -1010,7 +1072,7 @@
                 showToast('교보 전자도서관 주소를 알아보고 검색 주소로 바꿔 저장했어요.');
             } else {
                 showToast(prevFocus !== settings.focus
-                    ? '저장했어요. 지역이 바뀌었으니 [📚 도서관 소장 확인]으로 다시 확인해 주세요.'
+                    ? '저장했어요. 지역이 바뀌었으니 [🔎 읽을 곳 확인 → 자동 확인]으로 다시 확인해 주세요.'
                     : '설정을 저장했어요.');
             }
         }
@@ -1170,7 +1232,32 @@
                 ['univUnchecked', `${univLabel()} 미확인`]
             ];
             if (!AVAIL_FILTERS[ui.avail]) ui.avail = 'all';
+            buildCheckMenu();
             document.getElementById('availFilter').innerHTML = opts.map(([v, t]) => `<option value="${v}" ${v === ui.avail ? 'selected' : ''}>${esc(t)}</option>`).join('');
+        }
+
+        // [🔎 읽을 곳 확인 ▾] 메뉴: 자동 확인 + 직접 확인(연속 확인 모드)
+        function buildCheckMenu() {
+            const auto = [`서울·${focusLabel()} 종이책`];
+            if (kyoboBase(ebookUrl())) auto.push(ebookLabel());
+            if (kyoboBase(univTemplate())) auto.push(univLabel());
+            const items = [
+                `<button data-action="menu-cmd" data-cmd="check-all">📚 도서관 · 전자도서관 자동 확인<small>${esc(auto.join(' · '))} — 아직 안 했거나 30일 지난 책만</small></button>`,
+                '<hr>',
+                '<button data-action="menu-cmd" data-cmd="review-millie">📱 밀리의 서재 연속 확인<small>한 권씩 검색해 보고 있음/없음 표시</small></button>',
+                `<button data-action="menu-cmd" data-cmd="review-univ">🎓 ${esc(univLabel())} 연속 확인<small>${univTemplate() ? '한 권씩 검색해 보고 있음/없음 표시' : '⚙️ 설정에서 검색 주소를 먼저 등록해 주세요'}</small></button>`
+            ];
+            if (ebookUrl() && !kyoboBase(ebookUrl())) items.push(`<button data-action="menu-cmd" data-cmd="review-ebook">📗 ${esc(ebookLabel())} 연속 확인<small>한 권씩 검색해 보고 있음/없음 표시</small></button>`);
+            document.getElementById('checkMenu').innerHTML = items.join('');
+        }
+        function closeMenus() { document.querySelectorAll('.menu-pop.open').forEach(m => m.classList.remove('open')); }
+        function runMenuCmd(cmd) {
+            closeMenus();
+            const map = {
+                settings: openSettings, backup: backupToSheet, drive: openDrive, guide: () => toggleGuide(true), logout: handleLogout,
+                'check-all': checkAllLibraries, 'review-millie': () => startReview('millie'), 'review-univ': () => startReview('univ'), 'review-ebook': () => startReview('ebook')
+            };
+            if (map[cmd]) map[cmd]();
         }
 
         function makeMatcher() {
@@ -1585,13 +1672,39 @@
         /* =========================================================
            책 상세 (메모) 모달
         ========================================================= */
+        // 상세 창에서 바뀐 게 있을 때만 닫을 때 책장을 다시 그린다 (닫을 때 버벅임 방지)
+        let bookSnapshot = '', bookDirty = false;
+        function bookState(id) { const f = findBook(id); return f ? f.shelf.id + JSON.stringify(f.book) : ''; }
+        // 지금 화면(필터 적용)에 보이는 책 순서
+        function visibleBookIds() { const m = makeMatcher(); return shelves.flatMap(s => s.books.filter(m).map(b => b.id)); }
+        function updateBookNav() {
+            const ids = visibleBookIds();
+            const i = ids.indexOf(currentBookId);
+            document.getElementById('dPos').innerText = i >= 0 ? `${i + 1} / ${ids.length}` : '';
+            document.getElementById('dPrev').disabled = i <= 0;
+            document.getElementById('dNext').disabled = i < 0 || i >= ids.length - 1;
+        }
+        function stepBook(dir) {
+            const ids = visibleBookIds();
+            const next = ids[ids.indexOf(currentBookId) + dir];
+            if (!next) return;
+            if (saveTimer) save();
+            if (bookState(currentBookId) !== bookSnapshot) bookDirty = true;
+            openBook(next);
+        }
+
         function openBook(id) {
             const found = findBook(id);
             if (!found) return;
             hideHoverCard();
+            const modal = document.getElementById('bookModal');
+            if (!modal.classList.contains('open')) bookDirty = false;
             currentBookId = id;
+            bookSnapshot = bookState(id);
             const b = found.book;
-            document.getElementById('dCover').src = b.cover || '';
+            const cover = document.getElementById('dCover');
+            cover.removeAttribute('src'); // 이전 책 표지가 잠깐 보이지 않게
+            if (b.cover) cover.src = b.cover;
             document.getElementById('dTitle').innerText = b.title || '';
             document.getElementById('dMeta').innerText = [b.author, b.publisher, b.pubDate].filter(Boolean).join(' · ');
             document.getElementById('dShelf').innerHTML = shelfOptions(found.shelf.id);
@@ -1603,7 +1716,8 @@
             const url = safeLink(b.link);
             link.style.display = url ? '' : 'none';
             link.href = url || '#';
-            document.getElementById('bookModal').classList.add('open');
+            updateBookNav();
+            modal.classList.add('open');
             document.body.style.overflow = 'hidden';
             // 메모가 없으면 바로 입력할 수 있게 포커스 (모바일에선 키보드가 갑자기 뜨지 않도록 제외)
             if (!hasMemo(b) && matchMedia('(hover: hover)').matches) setTimeout(() => document.getElementById('dMemo').focus(), 50);
@@ -1615,8 +1729,9 @@
             modal.classList.remove('open');
             document.body.style.overflow = '';
             if (saveTimer) save(); // 입력 직후 닫아도 바로 저장
+            const changed = bookDirty || bookState(currentBookId) !== bookSnapshot;
             currentBookId = null;
-            if (doRender) render();
+            if (doRender && changed) render();
         }
 
         function updateMemoSaveState() {
@@ -1652,6 +1767,8 @@
             }
             return safeLink(l.homepage && !/^https?:/i.test(l.homepage) ? `http://${l.homepage}` : l.homepage);
         }
+        // 출처별 마지막 확인 날짜 (직접 표시한 날 또는 자동 확인한 날)
+        function checkedOn(a, src) { return (a && (a[`${src}At`] || (a[`${src}Info`] && a[`${src}Info`].checkedAt))) || ''; }
         function kyoboBase(url) { const m = (url || '').match(/^(https?:\/\/[^/]+)\/elibrary-front\//i); return m ? m[1] : ''; }
         function ebookSearchUrl(b) {
             const base = kyoboBase(ebookUrl());
@@ -1705,8 +1822,8 @@
                         return url
                             ? `<a class="chip ${cls}" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(l.name)}에서 이 책 검색 (대출·예약)">${esc(l.name)}${st} ↗</a>`
                             : `<span class="chip ${cls}">${esc(l.name)}${st}</span>`;
-                    }).join('')}</div><small class="lib-note">도서관 이름을 누르면 그 도서관에서 이 책을 검색해요. 로그인하면 바로 예약·상호대차를 할 수 있어요.${lib.loanCheckedAt ? ` · 대출 상태 ${esc(lib.loanCheckedAt)} 기준` : ''}</small>`
-                    : '소장한 곳 없음';
+                    }).join('')}</div><small class="lib-note">이름을 누르면 그 도서관 검색으로 가요 (로그인 후 예약·상호대차).<br>소장 ${esc(displayDate(lib.checkedAt))} 확인${lib.loanCheckedAt ? ` · 대출 상태 ${esc(lib.loanCheckedAt)} 기준` : ''}</small>`
+                    : `소장한 곳 없음 <small>· ${esc(displayDate(lib.checkedAt))} 확인</small>`;
                 if (libs.length) focusTools = `<button class="mini-btn" data-action="loan-check">대출 가능 확인</button>`;
             }
             if (isGuro()) focusTools = link(guroSearchUrl(b), '구로 통합검색 ↗') + focusTools;
@@ -1716,16 +1833,20 @@
                 return `<button class="mini-btn ${v === 'Y' ? 'on-yes' : ''}" data-action="mark" data-src="${src}" data-val="Y">있음</button>
                         <button class="mini-btn ${v === 'N' ? 'on-no' : ''}" data-action="mark" data-src="${src}" data-val="N">없음</button>`;
             };
-            const markText = (src, hint) => a[src] === 'Y' ? '있음' : a[src] === 'N' ? '없음' : `<small>${hint}</small>`;
+            const when = src => checkedOn(a, src) ? ` <small>· ${esc(displayDate(checkedOn(a, src)))} 확인</small>` : '';
+            const markText = (src, hint) => a[src] === 'Y' ? `있음${when(src)}` : a[src] === 'N' ? `없음${when(src)}` : `<small>${hint}</small>`;
             const univUrl = sourceSearchUrl('univ', b);
             // 자동 확인 결과가 있으면 그걸, 실패했으면 직접 표시한 값과 실패 이유를 보여 준다
+            // (자동 확인 뒤에 직접 다르게 표시했다면 직접 표시한 값이 우선)
             const kyoboBody = (src, info, hint) => !info ? markText(src, hint)
-                : info.error ? (a[src] ? markText(src, '') + ' ' : '') + kyoboInfoHtml(info) : kyoboInfoHtml(info);
+                : info.error ? (a[src] ? markText(src, '') + '<br>' : '') + kyoboInfoHtml(info)
+                : a[src] && a[src] !== (info.items && info.items.length ? 'Y' : 'N') ? markText(src, '') + ' <small>(직접 표시)</small>'
+                : kyoboInfoHtml(info);
 
             let ebookRow = '';
             if (ebookUrl()) {
                 const info = a.ebookInfo;
-                const body = kyoboBody('ebook', info, kyoboBase(ebookUrl()) ? '[도서관 소장 확인]을 누르면 함께 확인해요.' : '검색해 보고 표시해 두세요.');
+                const body = kyoboBody('ebook', info, kyoboBase(ebookUrl()) ? '[도서관 다시 확인]이나 [🔎 읽을 곳 확인 → 자동 확인]을 누르면 함께 확인해요.' : '검색해 보고 표시해 두세요.');
                 const login = /ebook\.guro\.go\.kr/.test(ebookUrl()) ? link('https://lib.guro.go.kr/#/er-sso?vendor=kyobo', '로그인 ↗') : '';
                 ebookRow = `<div class="avail-row"><span class="avail-name">${esc(ebookLabel())}<small class="lib-note">전자도서관</small></span><div class="avail-body">${body}</div>
                     <div class="avail-tools">${link(ebookSearchUrl(b), '검색 ↗')}${login}${markBtns('ebook')}</div></div>`;
@@ -1768,11 +1889,12 @@
         function sourceSearchUrl(src, b) {
             const q = encodeURIComponent(searchTitle(b));
             if (src === 'millie') return `https://www.millie.co.kr/v3/search/result/${q}`;
+            if (src === 'ebook') return b.title ? ebookSearchUrl(b) : '';
             const tpl = src === 'univ' ? univTemplate() : '';
             if (tpl) return safeLink(tpl.replace('{q}', q));
             return '';
         }
-        function sourceLabel(src) { return src === 'millie' ? '밀리의 서재' : univLabel(); }
+        function sourceLabel(src) { return src === 'millie' ? '밀리의 서재' : src === 'ebook' ? ebookLabel() : univLabel(); }
 
         // 설정·배포 문제(책마다 다시 시도해도 소용없는 오류)는 표시해서 구분한다
         function configError(message) { const e = new Error(message); e.config = true; return e; }
@@ -1803,8 +1925,10 @@
         }
 
         // 한 권의 서울/지역 도서관 소장 여부 확인 (정보나루 1~2회 호출)
-        async function checkLibrary(b) {
+        // need: { lib, ebook, univ } 중 확인할 것만 (생략하면 전부)
+        async function checkLibrary(b, need = null) {
             b.avail = b.avail || {};
+            if (need && !need.lib) { await checkEbooks(b, need); return true; }
             try {
                 const d = await proxyGet('/library/check', {
                     isbn: b.isbn || '', title: b.title || '', author: b.author || '',
@@ -1815,10 +1939,10 @@
             } catch (e) {
                 if (e.config) throw e; // 설정·배포 문제는 책에 실패로 남기지 않고 일괄 확인을 멈춘다
                 b.avail.lib = { checkedAt: todayISO(), error: e.message };
-                await checkEbooks(b);
+                await checkEbooks(b, need);
                 return false;
             }
-            await checkEbooks(b);
+            await checkEbooks(b, need);
             return true;
         }
 
@@ -1830,15 +1954,19 @@
                 const items = (d.matches || []).map(m => ({ type: m.type || '', loaned: m.loaned, copies: m.copies, reserved: m.reserved }));
                 b.avail[`${src}Info`] = { checkedAt: todayISO(), base, total: d.total || 0, items, loanable: items.some(i => i.copies != null && i.copies > i.loaned) };
                 b.avail[src] = items.length ? 'Y' : 'N';
+                b.avail[`${src}At`] = todayISO();
+                return true;
             } catch (e) {
                 if (e.config) throw e;
                 b.avail[`${src}Info`] = { checkedAt: todayISO(), base, error: e.message };
+                return false;
             }
         }
-        async function checkEbooks(b) {
-            const eb = kyoboBase(ebookUrl()), uv = kyoboBase(univTemplate());
-            if (eb) await checkKyobo(b, 'ebook', eb);
-            if (uv) await checkKyobo(b, 'univ', uv);
+        function kyoboSources() {
+            return [['ebook', kyoboBase(ebookUrl())], ['univ', kyoboBase(univTemplate())]].filter(([, base]) => base);
+        }
+        async function checkEbooks(b, need = null) {
+            for (const [src, base] of kyoboSources()) if (!need || need[src]) await checkKyobo(b, src, base);
         }
 
         async function checkLibraryForCurrent() {
@@ -1881,6 +2009,7 @@
             if (!found) return;
             const a = found.book.avail = found.book.avail || {};
             a[src] = a[src] === val ? '' : val; // 같은 버튼을 다시 누르면 표시 해제
+            if (a[src]) a[`${src}At`] = todayISO(); else delete a[`${src}At`];
             save();
             renderAvailSection();
         }
@@ -1975,9 +2104,9 @@
             const found = findBook(id);
             if (found) {
                 const a = found.book.avail = found.book.avail || {};
-                review.history.push({ id, prev: a[review.src] || '', val });
+                review.history.push({ id, prev: a[review.src] || '', prevAt: a[`${review.src}At`] || '', val });
                 if (val === 'skip') review.counts.skip++;
-                else { a[review.src] = val; review.counts[val]++; scheduleSave(1500); }
+                else { a[review.src] = val; a[`${review.src}At`] = todayISO(); review.counts[val]++; scheduleSave(1500); }
             }
             review.pos++;
             renderReview();
@@ -1991,7 +2120,11 @@
             if (found) {
                 const a = found.book.avail = found.book.avail || {};
                 if (last.val === 'skip') review.counts.skip--;
-                else { review.counts[last.val]--; a[review.src] = last.prev; scheduleSave(1500); }
+                else {
+                    review.counts[last.val]--; a[review.src] = last.prev;
+                    if (last.prevAt) a[`${review.src}At`] = last.prevAt; else delete a[`${review.src}At`];
+                    scheduleSave(1500);
+                }
             }
             review.pos = Math.max(0, review.pos - 1);
             renderReview();
@@ -2012,32 +2145,49 @@
             if (libChecking) return;
             if (!getProxyUrl()) { showToast('⚙️ 설정에서 프록시 Worker URL을 먼저 등록해 주세요.'); return openSettings(); }
             const stale = iso => { const d = new Date(); d.setDate(d.getDate() - 30); return !iso || iso < isoOf(d); };
-            const targets = shelves.flatMap(s => s.books).filter(b => {
-                const lib = b.avail && b.avail.lib;
-                const eb = kyoboBase(ebookUrl()), info = b.avail && b.avail.ebookInfo;
-                return !lib || lib.error || !sameFocus(lib) || stale(lib.checkedAt) || (eb && (!info || info.base !== eb));
-            });
-            if (!targets.length) return showToast('모든 책이 최근 30일 안에 확인됐어요. 한 권씩 다시 확인하려면 책 상세 창을 이용하세요.');
-            if (targets.length > 50 && !confirm(`${targets.length}권을 확인합니다. 정보나루 인증키의 하루 호출 한도(기본 500회)를 꽤 쓰게 돼요. 계속할까요?`)) return;
+            const today = todayISO();
+            const sources = kyoboSources();
+            const plan = shelves.flatMap(s => s.books).map(b => {
+                const a = b.avail || {}, lib = a.lib;
+                const need = { lib: !lib || !!lib.error || !sameFocus(lib) || stale(lib.checkedAt) };
+                sources.forEach(([src, base]) => {
+                    const info = a[`${src}Info`];
+                    // 실패한 건 하루에 한 번만 다시 시도
+                    need[src] = !info || info.base !== base || (info.error ? info.checkedAt !== today : stale(info.checkedAt));
+                });
+                return { b, need };
+            }).filter(t => Object.values(t.need).some(Boolean));
+            if (!plan.length) return showToast('모든 책이 최근 30일 안에 확인됐어요. 한 권씩 다시 확인하려면 책 상세 창을 이용하세요.');
+            const libCount = plan.filter(t => t.need.lib).length;
+            if (libCount > 50 && !confirm(`${plan.length}권을 확인합니다(정보나루 ${libCount}권). 정보나루 인증키의 하루 호출 한도(기본 500회)를 꽤 쓰게 돼요. 계속할까요?`)) return;
 
             libChecking = true;
             const btn = document.getElementById('libCheckAllBtn');
-            btn.disabled = true;
             let ok = 0, fail = 0;
+            const streak = {}, dropped = [];
             try {
-                for (let i = 0; i < targets.length; i++) {
-                    btn.innerText = `📚 확인 중 ${i + 1}/${targets.length}`;
-                    (await checkLibrary(targets[i])) ? ok++ : fail++;
+                for (let i = 0; i < plan.length; i++) {
+                    btn.innerText = `📚 확인 중 ${i + 1}/${plan.length}`;
+                    const { b, need } = plan[i];
+                    dropped.forEach(src => { need[src] = false; });
+                    if (!Object.values(need).some(Boolean)) continue;
+                    (await checkLibrary(b, need)) ? ok++ : fail++;
+                    // 전자도서관이 연달아 3번 실패하면(사이트가 막혔거나 점검 중) 이번 일괄 확인에선 건너뛴다
+                    sources.forEach(([src]) => {
+                        if (!need[src]) return;
+                        streak[src] = b.avail[`${src}Info`] && b.avail[`${src}Info`].error ? (streak[src] || 0) + 1 : 0;
+                        if (streak[src] >= 3 && !dropped.includes(src)) dropped.push(src);
+                    });
                     if ((i + 1) % 10 === 0) { save(); render(); }
                     await new Promise(r => setTimeout(r, 250));
                 }
-                showToast(`도서관 소장 확인 완료: ${ok}권${fail ? `, 실패 ${fail}권` : ''}`);
+                const names = dropped.map(src => src === 'ebook' ? ebookLabel() : univLabel());
+                showToast(`자동 확인 완료: ${ok}권${fail ? `, 도서관 실패 ${fail}권` : ''}${names.length ? `. ${names.join(', ')}은(는) 연결이 안 돼 건너뛰었어요 — 연속 확인으로 직접 표시해 주세요.` : ''}`);
             } catch (e) {
-                showToast(`도서관 확인을 멈췄어요: ${e.message}`);
+                showToast(`자동 확인을 멈췄어요: ${e.message}`);
             }
             libChecking = false;
-            btn.disabled = false;
-            btn.innerText = '📚 도서관 소장 확인';
+            btn.innerText = '🔎 읽을 곳 확인 ▾';
             save(); render();
         }
 
@@ -2096,6 +2246,7 @@
             if (action !== 'toggle-palette' && action !== 'noop') {
                 document.querySelectorAll('.color-palette.open').forEach(p => p.classList.remove('open'));
             }
+            if (action !== 'toggle-menu') closeMenus();
             if (!el) return;
             const id = el.dataset.id;
             const shelfId = el.dataset.shelfId;
@@ -2108,6 +2259,17 @@
                 case 'delete-book': e.stopPropagation(); deleteBook(id); break;
                 case 'delete-current': { const cur = currentBookId; closeBook(false); deleteBook(cur); break; }
                 case 'close-book': if (e.target === el) closeBook(); break;
+                case 'book-prev': stepBook(-1); break;
+                case 'book-next': stepBook(1); break;
+                case 'toggle-menu': {
+                    if (libChecking && el.id === 'libCheckAllBtn') break;
+                    const m = document.getElementById(el.dataset.menu);
+                    const wasOpen = m.classList.contains('open');
+                    closeMenus();
+                    if (!wasOpen) m.classList.add('open');
+                    break;
+                }
+                case 'menu-cmd': runMenuCmd(el.dataset.cmd); break;
                 case 'toggle-expand': {
                     const shelfEl = el.closest('.shelf-wrapper');
                     if (expandedShelves.has(shelfId)) {
@@ -2191,9 +2353,16 @@
                 if (fn) { e.preventDefault(); fn(); return; }
             }
             if (e.key === 'Enter' && !e.isComposing && e.target.dataset && e.target.dataset.role === 'shelf-title') e.target.blur();
+            // 상세 창: ← → 로 이전/다음 책 (메모 입력 중엔 제외)
+            if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && document.getElementById('bookModal').classList.contains('open')
+                && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                e.preventDefault();
+                stepBook(e.key === 'ArrowLeft' ? -1 : 1);
+            }
             if (e.key === 'Escape') {
                 if (review) closeReview();
                 else if (document.getElementById('settingsModal').classList.contains('open')) closeSettings();
+                else if (document.querySelector('.menu-pop.open')) closeMenus();
                 else if (document.getElementById('bookModal').classList.contains('open')) closeBook();
                 else if (document.getElementById('guideModal').classList.contains('open')) toggleGuide(false);
                 else if (selectedIds.size) clearSelection();
