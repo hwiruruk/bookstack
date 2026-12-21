@@ -1663,17 +1663,25 @@
         }
         function sourceLabel(src) { return src === 'millie' ? '밀리의 서재' : univLabel(); }
 
+        // 설정·배포 문제(책마다 다시 시도해도 소용없는 오류)는 표시해서 구분한다
+        function configError(message) { const e = new Error(message); e.config = true; return e; }
+
         async function proxyGet(path, params) {
             const proxyUrl = getProxyUrl();
-            if (!proxyUrl) throw new Error('⚙️ 설정에서 프록시 Worker URL을 먼저 등록해 주세요.');
+            if (!proxyUrl) throw configError('⚙️ 설정에서 프록시 Worker URL을 먼저 등록해 주세요.');
             const controller = new AbortController();
             const t = setTimeout(() => controller.abort(), 20000);
             try {
                 const res = await fetch(`${proxyUrl}${path}?${new URLSearchParams(params)}`, { signal: controller.signal });
                 const body = await res.json().catch(() => null);
+                if (body && body.errorCode === 'PROXY_PATH') {
+                    throw configError('Worker가 예전 버전이라 도서관 확인 기능이 없어요. Cloudflare에서 Worker 코드를 저장소의 최신 tools/yes24-proxy/worker.js로 바꿔 다시 배포해 주세요.');
+                }
+                if (body && body.errorCode === 'PROXY_CONFIG') throw configError(body.message);
                 if (!body || body.success !== true) throw new Error(body?.message || `HTTP ${res.status}`);
                 return body.data;
             } catch (e) {
+                if (e.config) throw e;
                 throw new Error(e.name === 'AbortError' ? '응답 시간 초과' : e.message);
             } finally {
                 clearTimeout(t);
@@ -1692,7 +1700,7 @@
                 b.avail.lib = { checkedAt: todayISO(), regionCount: d.regionCount || 0, focus: d.focus || [], focusName: (settings.focus || '').trim(), notFound: !!d.notFound };
                 return true;
             } catch (e) {
-                if (/프록시 Worker URL|DATA4LIB_API_KEY/.test(e.message)) throw e; // 설정 문제는 일괄 확인을 멈춘다
+                if (e.config) throw e; // 설정·배포 문제는 책에 실패로 남기지 않고 일괄 확인을 멈춘다
                 b.avail.lib = { checkedAt: todayISO(), error: e.message };
                 return false;
             }
@@ -1912,7 +1920,9 @@
             btn.onclick = () => { toast.classList.remove('show'); if (action) action(); };
             toast.classList.add('show');
             clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => toast.classList.remove('show'), actionLabel ? 6000 : 3000);
+            // 긴 안내문은 읽을 시간을 더 준다
+            const duration = Math.max(actionLabel ? 6000 : 3000, message.length * 90);
+            toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
         }
 
         function bindSpineHover(container) {
