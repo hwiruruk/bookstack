@@ -1059,6 +1059,7 @@
             const prevFocus = settings.focus;
             settings.focus = document.getElementById('sFocus').value.trim();
             settings.ebookUrl = document.getElementById('sEbookUrl').value.trim();
+            settings.kyoboOff = {}; // 저장하면 자동 확인이 꺼졌던 전자도서관도 다시 시도
             settings.univName = document.getElementById('sUnivName').value.trim();
             const rawUniv = document.getElementById('sUnivUrl').value.trim();
             const tpl = univTemplate(rawUniv);
@@ -1239,15 +1240,15 @@
         // [🔎 읽을 곳 확인 ▾] 메뉴: 자동 확인 + 직접 확인(연속 확인 모드)
         function buildCheckMenu() {
             const auto = [`서울·${focusLabel()} 종이책`];
-            if (kyoboBase(ebookUrl())) auto.push(ebookLabel());
-            if (kyoboBase(univTemplate())) auto.push(univLabel());
+            if (autoBase('ebook')) auto.push(ebookLabel());
+            if (autoBase('univ')) auto.push(univLabel());
             const items = [
                 `<button data-action="menu-cmd" data-cmd="check-all">📚 도서관 · 전자도서관 자동 확인<small>${esc(auto.join(' · '))} — 아직 안 했거나 30일 지난 책만</small></button>`,
                 '<hr>',
                 '<button data-action="menu-cmd" data-cmd="review-millie">📱 밀리의 서재 연속 확인<small>한 권씩 검색해 보고 있음/없음 표시</small></button>',
                 `<button data-action="menu-cmd" data-cmd="review-univ">🎓 ${esc(univLabel())} 연속 확인<small>${univTemplate() ? '한 권씩 검색해 보고 있음/없음 표시' : '⚙️ 설정에서 검색 주소를 먼저 등록해 주세요'}</small></button>`
             ];
-            if (ebookUrl() && !kyoboBase(ebookUrl())) items.push(`<button data-action="menu-cmd" data-cmd="review-ebook">📗 ${esc(ebookLabel())} 연속 확인<small>한 권씩 검색해 보고 있음/없음 표시</small></button>`);
+            if (ebookUrl() && !autoBase('ebook')) items.splice(2, 0, `<button data-action="menu-cmd" data-cmd="review-ebook">📗 ${esc(ebookLabel())} 연속 확인<small>한 권씩 검색해 보고 있음/없음 표시</small></button>`);
             document.getElementById('checkMenu').innerHTML = items.join('');
         }
         function closeMenus() { document.querySelectorAll('.menu-pop.open').forEach(m => m.classList.remove('open')); }
@@ -1778,6 +1779,7 @@
         // 전자도서관 자동 확인 결과 설명 (교보 전자도서관)
         function kyoboInfoHtml(info, mark) {
             if (!info) return '';
+            if (info.error && isTlsError(info.error)) return `<small>이 전자도서관 서버의 보안 인증서를 Cloudflare가 확인하지 못해 자동 확인이 안 돼요. [검색 ↗]으로 열어 보고 있음/없음을 표시해 주세요. 여러 권은 [🔎 읽을 곳 확인 → 연속 확인]이 편해요.</small>`;
             if (info.error) return `<small style="color:var(--danger)">자동 확인 실패: ${esc(info.error)}</small><small class="lib-note">검색해 보고 직접 표시해 두세요.</small>`;
             const when = `<small> · ${esc(displayDate(info.checkedAt))} 확인</small>`;
             if (!info.items || !info.items.length) {
@@ -1839,14 +1841,14 @@
             // 자동 확인 결과가 있으면 그걸, 실패했으면 직접 표시한 값과 실패 이유를 보여 준다
             // (자동 확인 뒤에 직접 다르게 표시했다면 직접 표시한 값이 우선)
             const kyoboBody = (src, info, hint) => !info ? markText(src, hint)
-                : info.error ? (a[src] ? markText(src, '') + '<br>' : '') + kyoboInfoHtml(info)
+                : info.error ? (a[src] ? markText(src, '') + (isTlsError(info.error) ? '' : '<br>' + kyoboInfoHtml(info)) : kyoboInfoHtml(info))
                 : a[src] && a[src] !== (info.items && info.items.length ? 'Y' : 'N') ? markText(src, '') + ' <small>(직접 표시)</small>'
                 : kyoboInfoHtml(info);
 
             let ebookRow = '';
             if (ebookUrl()) {
                 const info = a.ebookInfo;
-                const body = kyoboBody('ebook', info, kyoboBase(ebookUrl()) ? '[도서관 다시 확인]이나 [🔎 읽을 곳 확인 → 자동 확인]을 누르면 함께 확인해요.' : '검색해 보고 표시해 두세요.');
+                const body = kyoboBody('ebook', info, autoBase('ebook') ? '[도서관 다시 확인]이나 [🔎 읽을 곳 확인 → 자동 확인]을 누르면 함께 확인해요.' : '검색해 보고 표시해 두세요.');
                 const login = /ebook\.guro\.go\.kr/.test(ebookUrl()) ? link('https://lib.guro.go.kr/#/er-sso?vendor=kyobo', '로그인 ↗') : '';
                 ebookRow = `<div class="avail-row"><span class="avail-name">${esc(ebookLabel())}<small class="lib-note">전자도서관</small></span><div class="avail-body">${body}</div>
                     <div class="avail-tools">${link(ebookSearchUrl(b), '검색 ↗')}${login}${markBtns('ebook')}</div></div>`;
@@ -1959,11 +1961,24 @@
             } catch (e) {
                 if (e.config) throw e;
                 b.avail[`${src}Info`] = { checkedAt: todayISO(), base, error: e.message };
+                if (isTlsError(e.message) && !kyoboOff(base)) {
+                    settings.kyoboOff = { ...(settings.kyoboOff || {}), [base]: todayISO() };
+                    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+                    buildCheckMenu();
+                }
                 return false;
             }
         }
+        // 서버 인증서 문제(Cloudflare HTTP 525/526)로 Worker가 읽을 수 없는 전자도서관은 자동 확인을 끄고
+        // 연속 확인(직접 표시)으로 안내한다. ⚙️ 설정을 저장하면 다시 시도한다.
+        function isTlsError(msg) { return /HTTP 52[56]/.test(msg || ''); }
+        function kyoboOff(base) { return !!(settings.kyoboOff && settings.kyoboOff[base]); }
+        function autoBase(src) {
+            const base = kyoboBase(src === 'ebook' ? ebookUrl() : univTemplate());
+            return base && !kyoboOff(base) ? base : '';
+        }
         function kyoboSources() {
-            return [['ebook', kyoboBase(ebookUrl())], ['univ', kyoboBase(univTemplate())]].filter(([, base]) => base);
+            return [['ebook', autoBase('ebook')], ['univ', autoBase('univ')]].filter(([, base]) => base);
         }
         async function checkEbooks(b, need = null) {
             for (const [src, base] of kyoboSources()) if (!need || need[src]) await checkKyobo(b, src, base);
@@ -2169,6 +2184,7 @@
                 for (let i = 0; i < plan.length; i++) {
                     btn.innerText = `📚 확인 중 ${i + 1}/${plan.length}`;
                     const { b, need } = plan[i];
+                    sources.forEach(([src]) => { if (!autoBase(src) && !dropped.includes(src)) dropped.push(src); });
                     dropped.forEach(src => { need[src] = false; });
                     if (!Object.values(need).some(Boolean)) continue;
                     (await checkLibrary(b, need)) ? ok++ : fail++;
