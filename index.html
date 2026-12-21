@@ -648,7 +648,7 @@
             </label>
             <label class="field">검색 주소
                 <input id="sUnivUrl" placeholder="https://.../search?keyword={q}" autocomplete="off">
-                <small>전자도서관에서 아무 책이나 검색한 뒤 주소창의 URL을 복사하고, 검색어 부분을 {q}로 바꿔 넣으세요. 책 상세 창에서 이 주소로 바로 검색됩니다.</small>
+                <small>교보 전자도서관(주소에 /elibrary-front/가 들어간 곳)은 메인 주소만 넣어도 됩니다. 다른 시스템이면 아무 책이나 검색한 뒤 결과 페이지 주소를 복사하고, 검색어 부분을 {q}로 바꿔 넣으세요.</small>
             </label>
             <div class="detail-actions"><span></span><button class="btn btn-accent" data-action="save-settings">저장</button></div>
         </div>
@@ -980,13 +980,21 @@
             const prevFocus = settings.focus;
             settings.focus = document.getElementById('sFocus').value.trim();
             settings.univName = document.getElementById('sUnivName').value.trim();
-            settings.univUrl = document.getElementById('sUnivUrl').value.trim();
+            const rawUniv = document.getElementById('sUnivUrl').value.trim();
+            const tpl = univTemplate(rawUniv);
+            settings.univUrl = tpl || rawUniv;
             localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
             closeSettings();
             buildAvailOptions(); render();
-            showToast(prevFocus !== settings.focus
-                ? '저장했어요. 지역이 바뀌었으니 [📚 도서관 소장 확인]으로 다시 확인해 주세요.'
-                : '설정을 저장했어요.');
+            if (rawUniv && !tpl) {
+                showToast('대학 전자도서관 주소에 검색어 자리 {q}가 없어 검색 링크를 만들 수 없어요. 전자도서관에서 아무 책이나 검색한 뒤 결과 페이지 주소를 넣고, 검색어 부분을 {q}로 바꿔 주세요.');
+            } else if (rawUniv && tpl !== rawUniv) {
+                showToast('교보 전자도서관 주소를 알아보고 검색 주소로 바꿔 저장했어요.');
+            } else {
+                showToast(prevFocus !== settings.focus
+                    ? '저장했어요. 지역이 바뀌었으니 [📚 도서관 소장 확인]으로 다시 확인해 주세요.'
+                    : '설정을 저장했어요.');
+            }
         }
 
         function searchMsg(text, isError = false) {
@@ -1655,10 +1663,21 @@
             const core = t.split(/\s*[:(\[]|\s+-\s+/)[0].trim();
             return core.length >= 2 ? core : t;
         }
+        // 대학 전자도서관 검색 주소 템플릿. {q}가 없으면 알려진 전자도서관 시스템은 자동으로 만들어 준다.
+        //  - 교보 전자도서관(…/elibrary-front/…): 로그인 없이 searchList.ink?schTxt=검색어 로 검색된다.
+        function univTemplate(raw = settings.univUrl) {
+            const url = (raw || '').trim();
+            if (!url) return '';
+            if (url.includes('{q}')) return url;
+            const kyobo = url.match(/^(https?:\/\/[^/]+)\/elibrary-front\//i);
+            if (kyobo) return `${kyobo[1]}/elibrary-front/search/searchList.ink?schClst=all&schDvsn=000&orderByKey=&schTxt={q}`;
+            return '';
+        }
         function sourceSearchUrl(src, b) {
             const q = encodeURIComponent(searchTitle(b));
             if (src === 'millie') return `https://www.millie.co.kr/v3/search/result/${q}`;
-            if (src === 'univ' && (settings.univUrl || '').includes('{q}')) return safeLink(settings.univUrl.replace('{q}', q));
+            const tpl = src === 'univ' ? univTemplate() : '';
+            if (tpl) return safeLink(tpl.replace('{q}', q));
             return '';
         }
         function sourceLabel(src) { return src === 'millie' ? '밀리의 서재' : univLabel(); }
