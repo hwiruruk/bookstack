@@ -35,9 +35,15 @@
  * 5. 생성된 URL 복사 (예: https://yes24-proxy.your-name.workers.dev)
  *
  * 사용 방법:
- * - Book Stack 우측 상단 "⚙️ 예스24 설정" 버튼 → 위 URL을 그대로 입력
+ * - Book Stack 우측 상단 "⚙️ 설정" 버튼 → 위 URL을 그대로 입력
  *   (끝에 슬래시나 경로를 붙이지 않음)
  * - 저장 후 검색창에서 예스24 검색 사용
+ *
+ * (선택) 도서관 소장 확인:
+ *   DATA4LIB_API_KEY = 도서관 정보나루(data4library.kr)에서 발급받은 인증키
+ *                      (Secret으로 추가). 넣으면 /library/check, /library/loan
+ *                      경로가 동작한다. 서울 공공도서관 소장 여부와 내 지역(예:
+ *                      구로구) 도서관의 소장·대출 가능 여부를 조회한다.
  *
  * 무료 한도: Cloudflare Workers 무료 플랜은 일 10만 요청 (충분).
  * 예스24 쪽 한도는 API Key 등급별로 별도 적용됨(기본키 기준 일 20,000회,
@@ -46,8 +52,10 @@
  */
 
 const YES24_BASE = 'https://apis.yes24.com/v1';
-// 오픈 프록시 악용 방지: 이 두 경로로만 전달 허용.
+const DATA4LIB_BASE = 'https://data4library.kr/api';
+// 오픈 프록시 악용 방지: 아래 경로로만 전달 허용.
 const ALLOWED_PATHS = new Set(['/goods/itemList', '/goods/itemDetail']);
+const LIBRARY_PATHS = new Set(['/library/check', '/library/loan']);
 
 export default {
   async fetch(request, env) {
@@ -56,9 +64,12 @@ export default {
     }
 
     const url = new URL(request.url);
+    if (LIBRARY_PATHS.has(url.pathname)) {
+      return handleLibrary(url, request, env);
+    }
     if (!ALLOWED_PATHS.has(url.pathname)) {
       return json(
-        { success: false, message: `허용되지 않은 경로입니다. 허용: ${[...ALLOWED_PATHS].join(', ')}`, data: null, errorCode: 'PROXY_PATH' },
+        { success: false, message: `허용되지 않은 경로입니다. 허용: ${[...ALLOWED_PATHS, ...LIBRARY_PATHS].join(', ')}`, data: null, errorCode: 'PROXY_PATH' },
         404, request, env
       );
     }
@@ -122,4 +133,105 @@ function json(obj, status, request, env) {
       'content-type': 'application/json; charset=utf-8',
     },
   });
+}
+
+/* ──────────────────────────────────────────────────────────
+ * 도서관 소장 확인 (도서관 정보나루 Open API)
+ *
+ * GET /library/check?isbn=&title=&author=&region=11&focus=구로구
+ *   - isbn이 없으면 제목/저자로 정보나루 도서 검색(srchBooks)을 해서 ISBN13을 찾는다.
+ *   - libSrchByBook(도서 소장 도서관 조회)으로 region(11=서울) 안의 소장 도서관을
+ *     모두 받고, 주소에 focus(예: 구로구)가 들어간 곳을 따로 추린다.
+ *   - 응답: { success, data: { isbn, matchedTitle, regionCount, focus: [{code,name}] } }
+ *
+ * GET /library/loan?isbn=&libCodes=코드1,코드2
+ *   - bookExist(소장 및 대출 가능 여부)를 도서관별로 조회한다. 최대 20곳.
+ *   - 응답: { success, data: { results: [{ code, hasBook, loanAvailable }] } }
+ *
+ * 정보나루 인증키는 일일 호출 한도가 있으므로(기본 500회), Book Stack은
+ * 소장 조회는 1권당 1~2회, 대출 가능 조회는 사용자가 누를 때만 호출한다.
+ * ────────────────────────────────────────────────────────── */
+async function handleLibrary(url, request, env) {
+  const fail = (message, status = 400, errorCode = 'LIB_BAD_REQUEST') =>
+    json({ success: false, message, data: null, errorCode }, status, request, env);
+
+  if (!env.DATA4LIB_API_KEY) {
+    return fail('Worker에 DATA4LIB_API_KEY가 설정되지 않았습니다. 도서관 정보나루 인증키를 Secret으로 추가하세요.', 500, 'PROXY_CONFIG');
+  }
+  const p = url.searchParams;
+  const call = async (api, params) => {
+    const u = new URL(`${DATA4LIB_BASE}/${api}`);
+    u.search = new URLSearchParams({ authKey: env.DATA4LIB_API_KEY, format: 'json', ...params }).toString();
+    const res = await fetch(u.toString(), { headers: { Accept: 'application/json' } });
+    const body = await res.json().catch(() => null);
+    const r = body && body.response;
+    if (!r) throw new Error(`정보나루 응답 오류 (HTTP ${res.status})`);
+    if (r.error) throw new Error(`정보나루: ${r.error}`);
+    return r;
+  };
+
+  try {
+    if (url.pathname === '/library/loan') {
+      const isbn = cleanIsbn(p.get('isbn'));
+      const codes = (p.get('libCodes') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 20);
+      if (!isbn || !codes.length) return fail('isbn과 libCodes가 필요합니다.');
+      const results = await Promise.all(codes.map(async code => {
+        try {
+          const r = await call('bookExist', { libCode: code, isbn13: isbn });
+          return { code, hasBook: r.result?.hasBook === 'Y', loanAvailable: r.result?.loanAvailable === 'Y' };
+        } catch (e) {
+          return { code, error: e.message };
+        }
+      }));
+      return json({ success: true, data: { results } }, 200, request, env);
+    }
+
+    // /library/check
+    let isbn = cleanIsbn(p.get('isbn'));
+    let matchedTitle = '';
+    const title = (p.get('title') || '').trim();
+    const author = (p.get('author') || '').trim();
+    if (!isbn) {
+      if (!title) return fail('isbn 또는 title이 필요합니다.');
+      const r = await call('srchBooks', { title, pageNo: '1', pageSize: '10' });
+      const docs = (r.docs || []).map(d => d.doc).filter(d => d && d.isbn13);
+      const want = norm(title.split(/[:(\[]| - /)[0]);
+      const firstAuthor = norm(author.split(/[,(]/)[0]);
+      const pick =
+        docs.find(d => norm(d.bookname).includes(want) && (!firstAuthor || norm(d.authors).includes(firstAuthor))) ||
+        docs.find(d => norm(d.bookname).includes(want)) ||
+        null;
+      if (!pick) {
+        return json({ success: true, data: { isbn: '', matchedTitle: '', regionCount: 0, focus: [], notFound: true } }, 200, request, env);
+      }
+      isbn = cleanIsbn(pick.isbn13);
+      matchedTitle = pick.bookname || '';
+    }
+
+    const region = /^\d{2}$/.test(p.get('region') || '') ? p.get('region') : '11';
+    const focusName = (p.get('focus') || '').trim();
+    const libs = [];
+    for (let page = 1; page <= 3; page++) {
+      const r = await call('libSrchByBook', { isbn, region, pageNo: String(page), pageSize: '200' });
+      const batch = (r.libs || []).map(l => l.lib).filter(Boolean);
+      libs.push(...batch);
+      const total = Number(r.numFound || 0);
+      if (batch.length < 200 || libs.length >= total) break;
+    }
+    const focus = focusName
+      ? libs.filter(l => (l.address || '').includes(focusName)).map(l => ({ code: l.libCode, name: l.libName }))
+      : [];
+    return json({ success: true, data: { isbn, matchedTitle, regionCount: libs.length, focus } }, 200, request, env);
+  } catch (e) {
+    return fail(e.message || '도서관 조회 실패', 502, 'LIB_FETCH');
+  }
+}
+
+function cleanIsbn(v) {
+  const s = String(v || '').replace(/[^0-9Xx]/g, '');
+  return s.length === 13 || s.length === 10 ? s : '';
+}
+
+function norm(v) {
+  return String(v || '').toLowerCase().replace(/<[^>]*>/g, '').replace(/[\s\p{P}\p{S}]/gu, '');
 }

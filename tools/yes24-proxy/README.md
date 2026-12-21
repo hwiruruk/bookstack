@@ -24,9 +24,30 @@
 6. (선택) **Custom Domains**에 서브경로로 묶기. 안 묶어도 `*.workers.dev` 도메인으로
    바로 사용 가능
 
+## (선택) 도서관 소장 확인 켜기
+
+Book Stack의 **📚 도서관 소장 확인**, 책 상세 창의 **WHERE TO READ** 영역은 같은 Worker의
+`/library/check`, `/library/loan` 경로를 씁니다. 도서관 정보나루(국립중앙도서관) Open API로
+서울 공공도서관 소장 여부와 내 지역(기본 구로구) 도서관의 소장·대출 가능 여부를 조회합니다.
+
+1. https://www.data4library.kr 회원가입 → 마이페이지 → **인증키 신청** (승인까지 하루 정도 걸릴 수 있음)
+2. 발급된 인증키를 Worker **Settings → Variables and Secrets**에 `DATA4LIB_API_KEY`로 추가
+   (반드시 **Secret**으로)
+3. Worker 코드를 최신 [`worker.js`](./worker.js)로 다시 붙여넣고 **Deploy**
+4. Book Stack **⚙️ 설정**에서 "내 지역 도서관"(예: `구로구`)을 확인
+
+- 지역 도서관은 정보나루가 알려 준 도서관 주소에 설정한 이름(예: `구로구`)이 들어 있는지로 골라냅니다.
+- ISBN이 없는 책은 제목·저자로 정보나루 도서 검색을 해서 ISBN을 찾습니다. 다른 판본이 잡히면
+  책 상세 창에서 ISBN을 직접 고친 뒤 [도서관 다시 확인]을 누르세요.
+- 정보나루 인증키는 **하루 호출 한도**(기본 500회)가 있습니다. 소장 확인은 책 1권당 1~2회,
+  대출 가능 확인은 상세 창에서 누를 때만 지역 도서관 수만큼 호출합니다. 정보나루 데이터는
+  매일 갱신되므로 "대출 가능"은 실시간이 아닐 수 있습니다.
+- 밀리의 서재와 대학 전자도서관은 공개 API가 없어 자동 조회하지 않습니다. Book Stack에서
+  [검색 ↗]으로 열어 보고 있음/없음을 표시하는 방식입니다.
+
 ## Book Stack에 연결
 
-Book Stack 우측 상단 **⚙️ 예스24 설정** 버튼 → Worker URL 입력:
+Book Stack 우측 상단 **⚙️ 설정** 버튼 → 프록시 Worker URL 입력:
 
 ```
 https://<your-worker>.<your-account>.workers.dev
@@ -60,6 +81,8 @@ https://<your-worker>.<your-account>.workers.dev
 
 | 증상 | 원인 / 해결 |
 |------|-------------|
+| `Worker에 DATA4LIB_API_KEY가 설정되지 않았습니다` (500) | 도서관 소장 확인을 쓰려면 정보나루 인증키를 Secret으로 추가 |
+| `정보나루: ...` (502) | 인증키가 아직 승인 전이거나 하루 호출 한도 초과. 다음 날 다시 시도 |
 | `허용되지 않은 경로입니다` (404) | Book Stack이 잘못된 경로로 호출 중이거나 Worker 코드가 최신이 아님 |
 | `Worker에 YES24_API_KEY가 설정되지 않았습니다` (500) | Settings → Variables and Secrets에 `YES24_API_KEY`를 추가했는지 확인 |
 | `유효하지 않은 API Key입니다` (AUTH_002) | 발급받은 Key 값이 정확한지, 폐기되지 않았는지 확인 |
