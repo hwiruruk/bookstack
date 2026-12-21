@@ -383,6 +383,27 @@
         .field small { color: var(--text-sub); font-weight: 400; line-height: 1.5; }
         .field-group-title { font-size: 0.75rem; color: var(--accent); letter-spacing: 0.15em; font-weight: 900; margin: 26px 0 12px; }
 
+        /* --- 밀리 / 대학 전자도서관 연속 확인 --- */
+        .review-box { max-width: 520px; }
+        .review-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; padding-right: 30px; }
+        .review-head h3 { font-size: 1.2rem; font-weight: 900; color: var(--accent); }
+        .review-progress { font-size: 0.8rem; color: var(--text-sub); white-space: nowrap; }
+        .review-bar { height: 3px; background: #1f1f1f; border-radius: 2px; margin: 10px 0 22px; overflow: hidden; }
+        .review-bar div { height: 100%; background: var(--accent); transition: width 0.3s; }
+        .review-book { display: flex; gap: 18px; align-items: center; margin-bottom: 20px; }
+        .review-book img { width: 90px; aspect-ratio: 1 / 1.45; object-fit: cover; border-radius: 4px; background: #1a1a1a; flex-shrink: 0; }
+        .review-book h4 { font-size: 1.1rem; font-weight: 900; line-height: 1.35; margin-bottom: 6px; word-break: keep-all; }
+        .review-book p { color: var(--text-sub); font-size: 0.8rem; line-height: 1.5; }
+        .review-search { width: 100%; justify-content: center; margin-bottom: 12px; padding: 0.8rem; font-size: 0.85rem; }
+        .review-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+        .review-answers .btn { justify-content: center; padding: 1rem; font-size: 1rem; }
+        .review-nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 0.75rem; color: var(--text-sub); }
+        .review-nav label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+        .review-nav input { accent-color: var(--accent); }
+        .review-done { text-align: center; padding: 20px 0 10px; line-height: 1.9; color: #ccc; }
+        .review-done b { color: var(--accent); }
+        kbd { font-family: inherit; font-size: 0.7rem; border: 1px solid #333; border-radius: 3px; padding: 0 4px; color: #aaa; }
+
         /* --- 모바일 반응형 디자인 (화면 너비 768px 이하) --- */
         @media (max-width: 768px) {
             body { padding: 1.5rem 1rem 6rem; }
@@ -543,6 +564,7 @@
                         </select>
                     </div>
                     <div class="control-group"><label><input type="checkbox" id="optHorizontal"> 가로 정렬</label></div>
+                    <button class="btn" onclick="startReview('millie')" title="밀리의 서재에 있는지 한 권씩 빠르게 확인">📱 밀리 연속 확인</button>
                     <button class="btn" id="libCheckAllBtn" onclick="checkAllLibraries()" title="아직 확인하지 않은 책의 도서관 소장 여부를 한꺼번에 확인">📚 도서관 소장 확인</button>
                 </div>
             </div>
@@ -598,6 +620,14 @@
         </div>
     </div>
 
+    <!-- 밀리 / 대학 전자도서관 연속 확인 모달 -->
+    <div id="reviewModal" class="modal" data-action="close-review">
+        <div class="detail-box review-box" data-action="noop">
+            <button class="close-guide" data-action="close-review" title="닫기 (Esc)">✕</button>
+            <div id="reviewBody"></div>
+        </div>
+    </div>
+
     <!-- 설정 모달 -->
     <div id="settingsModal" class="modal" data-action="close-settings">
         <div class="detail-box" data-action="noop">
@@ -646,7 +676,7 @@
             </div>
             <div class="guide-item">
                 <b>5. 어디서 읽을 수 있을까 (도서관 · 밀리 · 대학)</b>
-                <p>[📚 도서관 소장 확인]을 누르면 서울 공공도서관과 내 지역(기본 구로구) 도서관 소장 여부를 한 번에 확인해요. 책 상세 창에서는 지역 도서관의 대출 가능 여부를 볼 수 있고, 밀리의 서재와 대학 전자도서관은 [검색 ↗]으로 확인한 뒤 있음/없음을 표시해 두면 됩니다. [읽을 곳] 필터로 지금 빌릴 수 있는 책, 밀리에 있는 책, 사야 하는 책만 골라 볼 수 있어요.</p>
+                <p>[📚 도서관 소장 확인]을 누르면 서울 공공도서관과 내 지역(기본 구로구) 도서관 소장 여부를 한 번에 확인해요. 책 상세 창에서는 지역 도서관의 대출 가능 여부를 볼 수 있고, 밀리의 서재와 대학 전자도서관은 [검색 ↗]으로 확인한 뒤 있음/없음을 표시해 두면 됩니다. 책이 많다면 [📱 밀리 연속 확인]으로 아직 표시하지 않은 책을 한 권씩 넘기며 빠르게 표시할 수 있어요(키보드 Y/N/S). [읽을 곳] 필터로 지금 빌릴 수 있는 책, 밀리에 있는 책, 사야 하는 책만 골라 볼 수 있어요.</p>
             </div>
             <div class="guide-item">
                 <b>6. 보기 모드와 정리</b>
@@ -1090,7 +1120,9 @@
             univ: i => i.univ === 'Y',
             anywhere: i => i.seoul > 0 || i.millie === 'Y' || i.univ === 'Y',
             nowhere: i => i.checked && i.seoul === 0 && i.millie !== 'Y' && i.univ !== 'Y',
-            unchecked: i => !i.checked
+            unchecked: i => !i.checked,
+            millieUnchecked: i => !i.millie,
+            univUnchecked: i => !i.univ
         };
         function buildAvailOptions() {
             const opts = [
@@ -1102,7 +1134,9 @@
                 ['univ', `${univLabel()} 있음`],
                 ['anywhere', '어디서든 읽을 수 있음'],
                 ['nowhere', '읽을 곳 없음 (구매 필요)'],
-                ['unchecked', '도서관 미확인']
+                ['unchecked', '도서관 미확인'],
+                ['millieUnchecked', '밀리 미확인'],
+                ['univUnchecked', `${univLabel()} 미확인`]
             ];
             if (!AVAIL_FILTERS[ui.avail]) ui.avail = 'all';
             document.getElementById('availFilter').innerHTML = opts.map(([v, t]) => `<option value="${v}" ${v === ui.avail ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -1597,14 +1631,14 @@
                 return `<button class="mini-btn ${v === 'Y' ? 'on-yes' : ''}" data-action="mark" data-src="${src}" data-val="Y">있음</button>
                         <button class="mini-btn ${v === 'N' ? 'on-no' : ''}" data-action="mark" data-src="${src}" data-val="N">없음</button>`;
             };
-            const univUrl = (settings.univUrl || '').includes('{q}') ? safeLink(settings.univUrl.replace('{q}', q)) : '';
+            const univUrl = sourceSearchUrl('univ', b);
 
             box.innerHTML = `
                 <div class="avail-head"><span>WHERE TO READ</span><button class="mini-btn" data-action="lib-check">${lib ? '도서관 다시 확인' : '도서관 소장 확인'}</button></div>
                 <div class="avail-row"><span class="avail-name">${esc(focusLabel())} 도서관</span><div class="avail-body">${focusHtml}</div><div class="avail-tools">${focusTools}</div></div>
                 <div class="avail-row"><span class="avail-name">서울 공공도서관</span><div class="avail-body">${seoulHtml}</div><div class="avail-tools"></div></div>
                 <div class="avail-row"><span class="avail-name">밀리의 서재</span><div class="avail-body">${a.millie === 'Y' ? '있음' : a.millie === 'N' ? '없음' : '<small>검색해 보고 표시해 두세요.</small>'}</div>
-                    <div class="avail-tools"><a class="mini-btn" href="https://www.millie.co.kr/v3/search/result/${q}" target="_blank" rel="noopener">검색 ↗</a>${markBtns('millie')}</div></div>
+                    <div class="avail-tools"><a class="mini-btn" href="${esc(sourceSearchUrl('millie', b))}" target="_blank" rel="noopener">검색 ↗</a>${markBtns('millie')}</div></div>
                 <div class="avail-row"><span class="avail-name">${esc(univLabel())}</span><div class="avail-body">${a.univ === 'Y' ? '있음' : a.univ === 'N' ? '없음' : univUrl ? '<small>검색해 보고 표시해 두세요.</small>' : '<small>⚙️ 설정에서 검색 주소를 등록하면 바로 검색할 수 있어요.</small>'}</div>
                     <div class="avail-tools">${univUrl ? `<a class="mini-btn" href="${esc(univUrl)}" target="_blank" rel="noopener">검색 ↗</a>` : ''}${markBtns('univ')}</div></div>
                 <div class="isbn-row">ISBN <input id="dIsbn" value="${esc(b.isbn || '')}" placeholder="자동으로 찾아요" inputmode="numeric"></div>`;
@@ -1614,6 +1648,20 @@
                 save();
             });
         }
+
+        // 부제·괄호를 뗀 핵심 제목으로 검색해야 밀리/전자도서관에서 잘 걸린다
+        function searchTitle(b) {
+            const t = (b.title || '').trim();
+            const core = t.split(/\s*[:(\[]|\s+-\s+/)[0].trim();
+            return core.length >= 2 ? core : t;
+        }
+        function sourceSearchUrl(src, b) {
+            const q = encodeURIComponent(searchTitle(b));
+            if (src === 'millie') return `https://www.millie.co.kr/v3/search/result/${q}`;
+            if (src === 'univ' && (settings.univUrl || '').includes('{q}')) return safeLink(settings.univUrl.replace('{q}', q));
+            return '';
+        }
+        function sourceLabel(src) { return src === 'millie' ? '밀리의 서재' : univLabel(); }
 
         async function proxyGet(path, params) {
             const proxyUrl = getProxyUrl();
@@ -1692,6 +1740,127 @@
             a[src] = a[src] === val ? '' : val; // 같은 버튼을 다시 누르면 표시 해제
             save();
             renderAvailSection();
+        }
+
+        /* --- 연속 확인 모드: 아직 표시하지 않은 책을 한 권씩 넘기며 있음/없음 표시 --- */
+        const REVIEW_AUTO_KEY = 'bookstack_review_auto';
+        let review = null; // { src, ids, pos, counts, history }
+
+        function startReview(src) {
+            if (src === 'univ' && !sourceSearchUrl('univ', { title: 'x' })) {
+                showToast('⚙️ 설정에서 대학 전자도서관 검색 주소를 먼저 등록해 주세요.');
+                return openSettings();
+            }
+            // 지금 화면의 필터(검색어·추가일·책장 등)를 그대로 따르고, 아직 표시하지 않은 책만 고른다
+            const matches = makeMatcher();
+            const ids = shelves.flatMap(s => s.books).filter(b => matches(b) && !(b.avail && b.avail[src])).map(b => b.id);
+            if (!ids.length) {
+                showToast(filtersActive()
+                    ? `현재 필터 조건에서 ${sourceLabel(src)} 확인이 남은 책이 없어요.`
+                    : `모든 책의 ${sourceLabel(src)} 여부를 표시했어요. 👏`);
+                return;
+            }
+            review = { src, ids, pos: 0, counts: { Y: 0, N: 0, skip: 0 }, history: [] };
+            document.getElementById('reviewModal').classList.add('open');
+            document.body.style.overflow = 'hidden';
+            renderReview();
+        }
+
+        function reviewAutoOpen() { return localStorage.getItem(REVIEW_AUTO_KEY) !== '0'; }
+
+        function renderReview() {
+            const body = document.getElementById('reviewBody');
+            if (!review) { body.innerHTML = ''; return; }
+            const { src, ids, pos, counts } = review;
+            const label = sourceLabel(src);
+            const univReady = !!sourceSearchUrl('univ', { title: 'x' });
+            const switcher = univReady
+                ? `<button class="mini-btn" data-action="review-switch">${src === 'millie' ? esc(univLabel()) : '밀리의 서재'}로 바꾸기</button>`
+                : '';
+
+            if (pos >= ids.length) {
+                body.innerHTML = `
+                    <div class="review-head"><h3>${esc(label)} 확인 완료</h3></div>
+                    <div class="review-bar"><div style="width:100%"></div></div>
+                    <div class="review-done">
+                        있음 <b>${counts.Y}</b>권 · 없음 <b>${counts.N}</b>권 · 건너뜀 <b>${counts.skip}</b>권<br>
+                        <small style="color:var(--text-sub)">[읽을 곳] 필터에서 "${esc(label)} 있음"을 고르면 모아 볼 수 있어요.</small>
+                    </div>
+                    <div class="detail-actions">${review.history.length ? '<button class="btn" data-action="review-prev">← 이전 책</button>' : '<span></span>'}<button class="btn btn-accent" data-action="close-review">닫기</button></div>`;
+                return;
+            }
+
+            const found = findBook(ids[pos]);
+            if (!found) { review.pos++; return renderReview(); }
+            const b = found.book;
+            const url = sourceSearchUrl(src, b);
+            body.innerHTML = `
+                <div class="review-head"><h3>${esc(label)} 연속 확인</h3><span class="review-progress">${pos + 1} / ${ids.length}</span></div>
+                <div class="review-bar"><div style="width:${Math.round(pos / ids.length * 100)}%"></div></div>
+                <div class="review-book">
+                    <img src="${esc(b.cover)}" alt="">
+                    <div>
+                        <h4>${esc(b.title)}</h4>
+                        <p>${esc([b.author, b.publisher].filter(Boolean).join(' · '))}</p>
+                        <p>${esc(found.shelf.title)} · ${esc(displayDate(b.addedDate))} 추가</p>
+                    </div>
+                </div>
+                <a class="btn review-search" href="${esc(url)}" target="bookstack_${src}" rel="noopener" data-action="review-search">${esc(label)}에서 "${esc(searchTitle(b))}" 검색 ↗</a>
+                <div class="review-answers">
+                    <button class="btn btn-accent" data-action="review-answer" data-val="Y">있음 <kbd>Y</kbd></button>
+                    <button class="btn btn-danger" data-action="review-answer" data-val="N">없음 <kbd>N</kbd></button>
+                </div>
+                <div class="review-nav">
+                    <span>${review.history.length ? '<button class="mini-btn" data-action="review-prev">← 이전 <kbd>B</kbd></button>' : ''}
+                          <button class="mini-btn" data-action="review-skip">건너뛰기 <kbd>S</kbd></button> ${switcher}</span>
+                    <label title="있음/없음을 누르면 다음 책 검색을 같은 탭에서 바로 엽니다"><input type="checkbox" id="reviewAuto" ${reviewAutoOpen() ? 'checked' : ''}> 다음 책 자동 검색</label>
+                </div>`;
+            document.getElementById('reviewAuto').addEventListener('change', e => localStorage.setItem(REVIEW_AUTO_KEY, e.target.checked ? '1' : '0'));
+        }
+
+        // 같은 이름의 탭을 재사용해서 검색 결과 탭이 계속 늘어나지 않게 한다
+        function openReviewSearch() {
+            if (!review || review.pos >= review.ids.length) return;
+            const found = findBook(review.ids[review.pos]);
+            const url = found && sourceSearchUrl(review.src, found.book);
+            if (url) window.open(url, `bookstack_${review.src}`);
+        }
+
+        function reviewAnswer(val) {
+            if (!review || review.pos >= review.ids.length) return;
+            const id = review.ids[review.pos];
+            const found = findBook(id);
+            if (found) {
+                const a = found.book.avail = found.book.avail || {};
+                review.history.push({ id, prev: a[review.src] || '', val });
+                if (val === 'skip') review.counts.skip++;
+                else { a[review.src] = val; review.counts[val]++; scheduleSave(1500); }
+            }
+            review.pos++;
+            renderReview();
+            if (reviewAutoOpen() && review.pos < review.ids.length) openReviewSearch();
+        }
+
+        function reviewPrev() {
+            if (!review || !review.history.length) return;
+            const last = review.history.pop();
+            const found = findBook(last.id);
+            if (found) {
+                const a = found.book.avail = found.book.avail || {};
+                if (last.val === 'skip') review.counts.skip--;
+                else { review.counts[last.val]--; a[review.src] = last.prev; scheduleSave(1500); }
+            }
+            review.pos = Math.max(0, review.pos - 1);
+            renderReview();
+        }
+
+        function closeReview() {
+            if (!review) return;
+            document.getElementById('reviewModal').classList.remove('open');
+            document.body.style.overflow = '';
+            review = null;
+            if (saveTimer) save();
+            render();
         }
 
         // 아직 확인하지 않았거나(또는 실패했거나) 30일 넘게 지난 책만 차례로 확인
@@ -1809,6 +1978,12 @@
                 case 'lib-check': checkLibraryForCurrent(); break;
                 case 'loan-check': checkLoanForCurrent(); break;
                 case 'mark': markAvail(el.dataset.src, el.dataset.val); break;
+                case 'review-answer': reviewAnswer(el.dataset.val); break;
+                case 'review-skip': reviewAnswer('skip'); break;
+                case 'review-prev': reviewPrev(); break;
+                case 'review-search': e.preventDefault(); openReviewSearch(); break;
+                case 'review-switch': { const next = review.src === 'millie' ? 'univ' : 'millie'; closeReview(); startReview(next); break; }
+                case 'close-review': if (e.target === el || el.tagName === 'BUTTON') closeReview(); break;
                 case 'close-settings': if (e.target === el) closeSettings(); break;
                 case 'save-settings': saveSettings(); break;
                 case 'toggle-palette': {
@@ -1860,9 +2035,19 @@
 
         // 책장 제목 입력 중 Enter로 확정
         document.addEventListener('keydown', e => {
+            // 연속 확인 중 단축키: Y 있음 / N 없음 / S 건너뛰기 / B 이전 / Enter 검색 열기
+            if (review && !e.isComposing && !e.metaKey && !e.ctrlKey && !e.altKey && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+                const k = e.key.toLowerCase();
+                const map = { y: () => reviewAnswer('Y'), n: () => reviewAnswer('N'), s: () => reviewAnswer('skip'), b: reviewPrev, arrowleft: reviewPrev, arrowright: () => reviewAnswer('skip'), enter: openReviewSearch };
+                // 한글 자판 상태에서도 동작하도록 ㅛ/ㅜ/ㄴ/ㅠ도 받는다
+                const ko = { 'ㅛ': 'y', 'ㅜ': 'n', 'ㄴ': 's', 'ㅠ': 'b' };
+                const fn = map[k] || map[ko[k]];
+                if (fn) { e.preventDefault(); fn(); return; }
+            }
             if (e.key === 'Enter' && !e.isComposing && e.target.dataset && e.target.dataset.role === 'shelf-title') e.target.blur();
             if (e.key === 'Escape') {
-                if (document.getElementById('settingsModal').classList.contains('open')) closeSettings();
+                if (review) closeReview();
+                else if (document.getElementById('settingsModal').classList.contains('open')) closeSettings();
                 else if (document.getElementById('bookModal').classList.contains('open')) closeBook();
                 else if (document.getElementById('guideModal').classList.contains('open')) toggleGuide(false);
                 else if (selectedIds.size) clearSelection();
