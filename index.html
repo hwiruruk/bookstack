@@ -753,7 +753,7 @@
             </div>
             <div class="guide-item">
                 <b>5. 어디서 읽을 수 있을까 (도서관 · 밀리 · 대학)</b>
-                <p>[🔎 읽을 곳 확인 ▾] → [도서관 · 전자도서관 자동 확인]을 누르면 서울 공공도서관, 내 지역(기본 구로구) 종이책, 지역 전자도서관과 대학 전자도서관(교보)을 한 번에 확인해요. 밀리의 서재와 자동 확인이 안 되는 전자도서관은 같은 메뉴의 [연속 확인]으로 한 권씩 넘기며 있음/없음을 표시할 수 있어요(키보드 Y/N/S). 확인한 날짜는 책 상세 창에 함께 남습니다. 상세 창에서 도서관 이름을 누르면 그 도서관 검색으로 바로 가서 대출·예약할 수 있고, ← → 키나 [이전 책 / 다음 책]으로 넘겨 볼 수 있어요.</p>
+                <p>[🔎 읽을 곳 확인 ▾] → [도서관 · 전자도서관 자동 확인]을 누르면 서울 공공도서관, 내 지역(기본 구로구) 종이책, 지역 전자도서관과 대학 전자도서관(교보)을 한 번에 확인해요. 밀리의 서재와 자동 확인이 안 되는 전자도서관은 같은 메뉴의 [연속 확인]으로 한 권씩 넘기며 있음/없음을 표시할 수 있어요(키보드 Y/N/S). 확인한 날짜는 책 상세 창에 함께 남습니다. 상세 창에서 도서관 이름을 누르면 도서관 검색(구로구는 구로 통합검색)으로 바로 가서 대출·예약할 수 있고, ← → 키나 [이전 책 / 다음 책]으로 넘겨 볼 수 있어요.</p>
             </div>
             <div class="guide-item">
                 <b>6. 보기 모드와 정리</b>
@@ -1883,6 +1883,8 @@
         function guroSearchUrl(b) { return `https://lib.guro.go.kr/#/search/ex?all=1|k|a|${encodeURIComponent(searchTitle(b))}&offset=0`; }
         // 도서관 한 곳의 소장 자료 검색 페이지 (거기서 바로 대출·예약할 수 있도록)
         function libSearchUrl(l, b) {
+            // 구로 통합검색 결과에 다른 도서관(교육청 구로·고척 포함)도 함께 나오므로 링크를 하나로 모은다
+            if (isGuro()) return guroSearchUrl(b);
             const q = encodeURIComponent(searchTitle(b));
             const name = String(l.name || '');
             if (/교육청/.test(name) || /sen\.go\.kr/.test(l.homepage || '')) {
@@ -1892,8 +1894,6 @@
                     const host = key === '구로' ? 'grlib' : 'gclib';
                     return `https://${host}.sen.go.kr/${host}/intro/search/index.do?menu_idx=4&locExquery=${SEN_LIBS[key]}&editMode=normal&search_text=${q}`;
                 }
-            } else if (isGuro() && (!l.homepage || /guro\.go\.kr/.test(l.homepage))) {
-                return guroSearchUrl(b);
             }
             return safeLink(l.homepage && !/^https?:/i.test(l.homepage) ? `http://${l.homepage}` : l.homepage);
         }
@@ -1955,7 +1955,7 @@
                         return url
                             ? `<a class="chip ${cls}" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(l.name)}에서 이 책 검색 (대출·예약)">${esc(l.name)}${st} ↗</a>`
                             : `<span class="chip ${cls}">${esc(l.name)}${st}</span>`;
-                    }).join('')}</div><small class="lib-note">이름을 누르면 그 도서관 검색으로 가요 (로그인 후 예약·상호대차).<br>소장 ${esc(displayDate(lib.checkedAt))} 확인${lib.loanCheckedAt ? ` · 대출 상태 ${esc(lib.loanCheckedAt)} 기준` : ''}</small>`
+                    }).join('')}</div><small class="lib-note">이름을 누르면 ${isGuro() ? '구로 통합검색으로' : '그 도서관 검색으로'} 가요 (로그인 후 예약·상호대차).<br>소장 ${esc(displayDate(lib.checkedAt))} 확인${lib.loanCheckedAt ? ` · 대출 상태 ${esc(lib.loanCheckedAt)} 기준` : ''}</small>`
                     : `소장한 곳 없음 <small>· ${esc(displayDate(lib.checkedAt))} 확인</small>`;
                 if (libs.length) focusTools = `<button class="mini-btn" data-action="loan-check">대출 가능 확인</button>`;
             }
