@@ -516,6 +516,8 @@
                     <button class="btn" data-action="toggle-menu" data-menu="mainMenu">☰ 메뉴</button>
                     <div class="menu-pop" id="mainMenu">
                         <button data-action="menu-cmd" data-cmd="settings">⚙️ 설정<small>프록시 Worker · 내 지역 · 전자도서관 주소</small></button>
+                        <button class="auth-only" data-action="menu-cmd" data-cmd="import">📥 책 목록 가져오기<small>JSON 파일의 책을 서재에 합치기</small></button>
+                        <input type="file" id="importFile" accept=".json,application/json" hidden>
                         <button class="auth-only" data-action="menu-cmd" data-cmd="backup">📄 구글 시트로 백업</button>
                         <button class="auth-only" data-action="menu-cmd" data-cmd="drive">📁 구글 드라이브에서 보기</button>
                         <button data-action="menu-cmd" data-cmd="guide">❔ 사용 가이드</button>
@@ -730,7 +732,7 @@
             </div>
             <div class="guide-item">
                 <b>4. 내 서재 찾기 (Filter)</b>
-                <p>내 서재 검색은 제목 · 저자 · 메모 내용까지 찾아요. [추가일]로 최근 7일, 이번 달, 올해처럼 담은 시기별로 보거나 기간을 직접 지정할 수 있습니다.</p>
+                <p>내 서재 검색은 제목 · 저자 · 도서 분야 · 메모 내용까지 찾아요. [추가일]로 최근 7일, 이번 달, 올해처럼 담은 시기별로 보거나 기간을 직접 지정할 수 있습니다.</p>
             </div>
             <div class="guide-item">
                 <b>5. 어디서 읽을 수 있을까 (도서관 · 밀리 · 대학)</b>
@@ -997,11 +999,11 @@
             if (!gapi.client.getToken()) return handleSessionExpired();
             setStatus("백업 중...");
 
-            let csvContent = "\uFEFFStack,Title,Author,Publisher,PubDate,AddedDate,Memo,ISBN,LocalLibraries,SeoulLibraries,LibraryChecked,LocalEbook,EbookChecked,Millie,MillieChecked,University,UniversityChecked,Yes24Link\n";
+            let csvContent = "\uFEFFStack,Title,Author,Publisher,PubDate,AddedDate,Memo,ISBN,LocalLibraries,SeoulLibraries,LibraryChecked,LocalEbook,EbookChecked,Millie,MillieChecked,University,UniversityChecked,Yes24Link,Category\n";
             shelves.forEach(s => s.books.forEach(b => {
                 const a = b.avail || {}, lib = a.lib && !a.lib.error ? a.lib : null;
                 const row = [s.title, b.title, b.author, b.publisher || "", b.pubDate || "", b.addedDate, b.memo, b.isbn || "",
-                    lib ? (lib.focus || []).map(l => l.name).join(' / ') : "", lib ? lib.regionCount : "", a.lib ? a.lib.checkedAt : "", a.ebook || "", checkedOn(a, 'ebook'), a.millie || "", checkedOn(a, 'millie'), a.univ || "", checkedOn(a, 'univ'), b.link]
+                    lib ? (lib.focus || []).map(l => l.name).join(' / ') : "", lib ? lib.regionCount : "", a.lib ? a.lib.checkedAt : "", a.ebook || "", checkedOn(a, 'ebook'), a.millie || "", checkedOn(a, 'millie'), a.univ || "", checkedOn(a, 'univ'), b.link, b.category || ""]
                     .map(v => `"${(v || '').toString().replace(/"/g, '""')}"`).join(',');
                 csvContent += row + "\n";
             }));
@@ -1246,7 +1248,7 @@
         function runMenuCmd(cmd) {
             closeMenus();
             const map = {
-                settings: openSettings, backup: backupToSheet, drive: openDrive, guide: () => toggleGuide(true), logout: handleLogout,
+                settings: openSettings, import: () => document.getElementById('importFile').click(), backup: backupToSheet, drive: openDrive, guide: () => toggleGuide(true), logout: handleLogout,
                 'check-all': checkAllLibraries, 'review-millie': () => startReview('millie'), 'review-univ': () => startReview('univ'), 'review-ebook': () => startReview('ebook'), 'fill-isbn': () => fillMissingIsbns({ notify: true })
             };
             if (map[cmd]) map[cmd]();
@@ -1264,7 +1266,7 @@
                     if (!d || d < range[0] || d > range[1]) return false;
                 }
                 if (q) {
-                    const hay = `${b.title || ''} ${b.author || ''} ${b.publisher || ''} ${b.memo || ''}`.toLowerCase();
+                    const hay = `${b.title || ''} ${b.author || ''} ${b.publisher || ''} ${b.category || ''} ${b.memo || ''}`.toLowerCase();
                     if (!hay.includes(q)) return false;
                 }
                 return true;
@@ -1292,6 +1294,11 @@
             document.getElementById('dateFrom').addEventListener('change', e => { ui.from = e.target.value; saveUI(); render(); });
             document.getElementById('dateTo').addEventListener('change', e => { ui.to = e.target.value; saveUI(); render(); });
             document.getElementById('memoOnly').addEventListener('change', e => { ui.memoOnly = e.target.checked; saveUI(); render(); });
+            document.getElementById('importFile').addEventListener('change', e => {
+                const file = e.target.files[0];
+                e.target.value = ''; // 같은 파일을 다시 골라도 동작하게
+                if (file) importBooks(file);
+            });
             document.getElementById('availFilter').addEventListener('change', e => { ui.avail = e.target.value; saveUI(); render(); });
             document.getElementById('viewMode').addEventListener('change', e => { ui.view = e.target.value; saveUI(); render(); });
             document.getElementById('optHorizontal').addEventListener('change', e => { ui.horizontal = e.target.checked; saveUI(); render(); });
@@ -1607,6 +1614,64 @@
             save(); render();
         }
 
+        /* --- 책 목록(JSON) 가져오기 ---
+           { shelf: "책장 이름", books: [{ title, author, publisher, pubDate, isbn, category, cover, link, millie: "Y"|"N" }] }
+           이미 있는 책(예스24 상품번호 · ISBN · 제목+저자가 같은 책)은 새로 담지 않고 밀리 표시와 빈 칸만 채운다. */
+        function importKeys(b) {
+            const norm = v => String(v || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
+            const id = String(b.link || '').match(/goods\/(\d+)/i);
+            return [
+                id ? `g:${id[1]}` : '',
+                b.isbn ? `i:${b.isbn}` : '',
+                `t:${norm(b.title)}|${norm(String(b.author || '').split(/[,(\/]| 저| 글/)[0])}`
+            ].filter(Boolean);
+        }
+        function mergeImport(data) {
+            const books = data && Array.isArray(data.books) ? data.books.filter(b => b && b.title) : [];
+            if (!books.length) throw new Error('가져올 책이 없는 파일이에요.');
+            const index = new Map();
+            shelves.forEach(s => s.books.forEach(b => importKeys(b).forEach(k => index.set(k, b))));
+            const title = String(data.shelf || '가져온 책');
+            const fresh = [];
+            let updated = 0;
+            books.forEach(src => {
+                const { millie, ...info } = src;
+                let b = importKeys(info).map(k => index.get(k)).find(Boolean);
+                if (b) {
+                    ['isbn', 'category', 'publisher', 'pubDate', 'cover', 'link'].forEach(k => { if (!b[k] && info[k]) b[k] = info[k]; });
+                    updated++;
+                } else {
+                    b = { ...info, id: uid(), addedDate: todayISO(), memo: '' };
+                    fresh.push(b);
+                    importKeys(b).forEach(k => index.set(k, b));
+                }
+                if (millie === 'Y' || millie === 'N') {
+                    b.avail = b.avail || {};
+                    b.avail.millie = millie;
+                    b.avail.millieAt = data.checkedAt || todayISO();
+                }
+            });
+            if (fresh.length) {
+                let shelf = shelves.find(s => s.title === title);
+                if (!shelf) { shelf = newShelf(title, '#ffbe0b'); shelves.push(shelf); }
+                shelf.books.push(...fresh);
+            }
+            return { added: fresh.length, updated, title };
+        }
+        async function importBooks(file) {
+            if (!gapi.client.getToken()) return handleSessionExpired();
+            try {
+                const data = safeParse(await file.text());
+                const count = data && Array.isArray(data.books) ? data.books.length : 0;
+                if (!confirm(`'${file.name}'의 책 ${count}권을 서재에 합칠까요?\n이미 있는 책은 밀리 표시와 빈 정보만 채워요.`)) return;
+                const r = mergeImport(data);
+                await save(); render();
+                showToast(`'${r.title}'에 ${r.added}권을 담고, 이미 있던 ${r.updated}건은 정보를 채웠어요.`);
+            } catch (e) {
+                showToast(`가져오기 실패: ${e.message}`);
+            }
+        }
+
         function moveBooks(ids, targetId, notify = true) {
             const target = findShelf(targetId);
             if (!target || !ids.length) return;
@@ -1698,7 +1763,7 @@
             cover.removeAttribute('src'); // 이전 책 표지가 잠깐 보이지 않게
             if (b.cover) cover.src = b.cover;
             document.getElementById('dTitle').innerText = b.title || '';
-            document.getElementById('dMeta').innerText = [b.author, b.publisher, b.pubDate].filter(Boolean).join(' · ');
+            document.getElementById('dMeta').innerText = [b.author, b.publisher, b.pubDate, b.category].filter(Boolean).join(' · ');
             document.getElementById('dShelf').innerHTML = shelfOptions(found.shelf.id);
             document.getElementById('dDate').value = toISODate(b.addedDate);
             document.getElementById('dMemo').value = b.memo || '';
