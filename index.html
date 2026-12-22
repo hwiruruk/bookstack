@@ -1615,8 +1615,9 @@
         }
 
         /* --- 책 목록(JSON) 가져오기 ---
-           { shelf: "책장 이름", books: [{ title, author, publisher, pubDate, isbn, category, cover, link, millie: "Y"|"N" }] }
-           이미 있는 책(예스24 상품번호 · ISBN · 제목+저자가 같은 책)은 새로 담지 않고 밀리 표시와 빈 칸만 채운다. */
+           { books: [{ shelf: "기존 책장 이름", title, author, publisher, pubDate, isbn, category, cover, link, millie: "Y"|"N" }] }
+           이미 있는 책(예스24 상품번호 · ISBN · 제목+저자가 같은 책)은 새로 담지 않고 밀리 표시와 빈 칸만 채운다.
+           새 책은 shelf에 적힌 기존 책장 끝에 담는다. 책장은 새로 만들지 않으며, 없는 이름이 있으면 아무것도 바꾸지 않는다. */
         function importKeys(b) {
             const norm = v => String(v || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
             const id = String(b.link || '').match(/goods\/(\d+)/i);
@@ -1629,20 +1630,22 @@
         function mergeImport(data) {
             const books = data && Array.isArray(data.books) ? data.books.filter(b => b && b.title) : [];
             if (!books.length) throw new Error('가져올 책이 없는 파일이에요.');
+            const shelfByTitle = new Map(shelves.map(s => [s.title, s]));
+            const missing = [...new Set(books.filter(b => !shelfByTitle.has(b.shelf)).map(b => b.shelf || '(책장 없음)'))];
+            if (missing.length) throw new Error(`서재에 없는 책장이 있어요: ${missing.join(', ')}`);
             const index = new Map();
             shelves.forEach(s => s.books.forEach(b => importKeys(b).forEach(k => index.set(k, b))));
-            const title = String(data.shelf || '가져온 책');
-            const fresh = [];
-            let updated = 0;
+            let added = 0, updated = 0;
             books.forEach(src => {
-                const { millie, ...info } = src;
+                const { millie, shelf, ...info } = src;
                 let b = importKeys(info).map(k => index.get(k)).find(Boolean);
                 if (b) {
                     ['isbn', 'category', 'publisher', 'pubDate', 'cover', 'link'].forEach(k => { if (!b[k] && info[k]) b[k] = info[k]; });
                     updated++;
                 } else {
                     b = { ...info, id: uid(), addedDate: todayISO(), memo: '' };
-                    fresh.push(b);
+                    shelfByTitle.get(shelf).books.push(b);
+                    added++;
                     importKeys(b).forEach(k => index.set(k, b));
                 }
                 if (millie === 'Y' || millie === 'N') {
@@ -1651,12 +1654,7 @@
                     b.avail.millieAt = data.checkedAt || todayISO();
                 }
             });
-            if (fresh.length) {
-                let shelf = shelves.find(s => s.title === title);
-                if (!shelf) { shelf = newShelf(title, '#ffbe0b'); shelves.push(shelf); }
-                shelf.books.push(...fresh);
-            }
-            return { added: fresh.length, updated, title };
+            return { added, updated };
         }
         async function importBooks(file) {
             if (!gapi.client.getToken()) return handleSessionExpired();
@@ -1666,7 +1664,7 @@
                 if (!confirm(`'${file.name}'의 책 ${count}권을 서재에 합칠까요?\n이미 있는 책은 밀리 표시와 빈 정보만 채워요.`)) return;
                 const r = mergeImport(data);
                 await save(); render();
-                showToast(`'${r.title}'에 ${r.added}권을 담고, 이미 있던 ${r.updated}건은 정보를 채웠어요.`);
+                showToast(`${r.added}권을 책장에 담고, 이미 있던 ${r.updated}건은 정보를 채웠어요.`);
             } catch (e) {
                 showToast(`가져오기 실패: ${e.message}`);
             }
