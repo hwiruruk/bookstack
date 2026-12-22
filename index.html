@@ -190,7 +190,6 @@
         .af-chip { background: transparent; border: 1px solid #2a2a2a; color: #aaa; border-radius: 14px; padding: 4px 12px; font-size: 0.76rem; cursor: pointer; font-family: inherit; white-space: nowrap; transition: 0.15s; }
         .af-chip:hover { border-color: #555; color: #ddd; }
         .af-chip.s-Y { border-color: var(--accent); color: var(--accent); background: rgba(0,255,136,0.08); }
-        .af-chip.s-L { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
         .af-chip.s-N { border-color: var(--danger); color: var(--danger); background: rgba(255,71,87,0.08); }
         .af-hint { font-size: 0.7rem; color: #555; }
         .filter-summary { display: none; align-items: center; gap: 12px; margin: 0 10px 2rem; font-size: 0.8rem; color: var(--text-sub); }
@@ -632,7 +631,7 @@
             <div class="avail-filter">
                 <span class="af-label">읽을 곳</span>
                 <span id="availChipsBar" class="af-chips"></span>
-                <span class="af-hint">칩을 누를 때마다 있음 → (대출가능) → 없음 → 전체로 바뀌고, 여러 개를 함께 걸 수 있어요</span>
+                <span class="af-hint">칩을 누를 때마다 있음 → 없음 → 전체로 바뀌고, 여러 개를 함께 걸 수 있어요</span>
             </div>
             <div class="filter-summary" id="filterSummary">
                 <span id="filterSummaryText"></span>
@@ -1246,11 +1245,12 @@
                 univ: a.univ || ''
             };
         }
-        // 읽을 곳 필터: 출처마다 [전체 / 있음 / (대출가능) / 없음]을 골라 함께 건다 (AND)
+        // 읽을 곳 필터: 출처마다 [전체 / 있음 / 없음]을 골라 함께 건다 (AND). 소장 여부만 본다
+        //  (대출 가능 여부는 도서관 링크에서 바로 확인하는 편이 정확하다)
         //  - 없음 = 확인했는데 없는 책 (아직 확인하지 않은 책은 포함하지 않는다)
         function availSources() {
-            const list = [{ key: 'paper', label: `${focusLabel()} 종이책`, loan: true }];
-            if (ebookUrl()) list.push({ key: 'ebook', label: ebookLabel(), loan: true });
+            const list = [{ key: 'paper', label: `${focusLabel()} 종이책` }];
+            if (ebookUrl()) list.push({ key: 'ebook', label: ebookLabel() });
             list.push({ key: 'seoul', label: '서울 공공도서관' }, { key: 'millie', label: '밀리의 서재' });
             if (univTemplate() || (settings.univName || '').trim()) list.push({ key: 'univ', label: univLabel() });
             list.push({ key: 'buy', label: '🛒 읽을 곳 없음', toggle: true });
@@ -1258,8 +1258,8 @@
         }
         function sourceState(i, key) {
             switch (key) {
-                case 'paper': return { Y: i.focus > 0, L: i.loan, N: i.checked && i.focus === 0 };
-                case 'ebook': return { Y: i.ebook === 'Y', L: i.ebookLoan, N: i.ebook === 'N' };
+                case 'paper': return { Y: i.focus > 0, N: i.checked && i.focus === 0 };
+                case 'ebook': return { Y: i.ebook === 'Y', N: i.ebook === 'N' };
                 case 'seoul': return { Y: i.seoul > 0, N: i.checked && i.seoul === 0 };
                 case 'millie': return { Y: i.millie === 'Y', N: i.millie === 'N' };
                 case 'univ': return { Y: i.univ === 'Y', N: i.univ === 'N' };
@@ -1272,16 +1272,16 @@
             return Object.entries(ui.af).every(([key, v]) => !v || !!sourceState(i, key)[v]);
         }
         function nextAfState(src, cur) {
-            const order = src.toggle ? ['', 'Y'] : src.loan ? ['', 'Y', 'L', 'N'] : ['', 'Y', 'N'];
+            const order = src.toggle ? ['', 'Y'] : ['', 'Y', 'N'];
             return order[(order.indexOf(cur || '') + 1) % order.length];
         }
         function afChipText(src, v) {
             if (src.toggle) return src.label;
-            return v === 'Y' ? `✓ ${src.label} 있음` : v === 'L' ? `⚡ ${src.label} 대출가능` : v === 'N' ? `✕ ${src.label} 없음` : src.label;
+            return v === 'Y' ? `✓ ${src.label} 있음` : v === 'N' ? `✕ ${src.label} 없음` : src.label;
         }
         function buildAvailOptions() {
             const srcs = availSources();
-            Object.keys(ui.af).forEach(k => { if (!srcs.some(x => x.key === k)) delete ui.af[k]; });
+            Object.keys(ui.af).forEach(k => { if (!srcs.some(x => x.key === k) || !['Y', 'N'].includes(ui.af[k])) delete ui.af[k]; });
             buildCheckMenu();
             document.getElementById('availChipsBar').innerHTML = srcs.map(src => {
                 const v = ui.af[src.key] || '';
@@ -1422,10 +1422,8 @@
         function availChips(b) {
             const i = availInfo(b);
             const chips = [];
-            if (i.loan) chips.push(`<span class="chip chip-loan">${esc(focusLabel())} 종이책 대출가능</span>`);
-            else if (i.focus) chips.push(`<span class="chip chip-focus">${esc(focusLabel())} 종이책 ${i.focus}곳</span>`);
-            if (i.ebookLoan) chips.push(`<span class="chip chip-ebook-loan">${esc(ebookLabel())} 대출가능</span>`);
-            else if (i.ebook === 'Y') chips.push(`<span class="chip chip-ebook">${esc(ebookLabel())}</span>`);
+            if (i.focus) chips.push(`<span class="chip chip-focus">${esc(focusLabel())} 종이책 ${i.focus}곳</span>`);
+            if (i.ebook === 'Y') chips.push(`<span class="chip chip-ebook">${esc(ebookLabel())}</span>`);
             if (i.seoul) chips.push(`<span class="chip chip-seoul">서울 ${i.seoul}곳</span>`);
             if (i.millie === 'Y') chips.push('<span class="chip chip-millie">밀리</span>');
             if (i.univ === 'Y') chips.push(`<span class="chip chip-univ">${esc(univLabel())}</span>`);
