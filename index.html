@@ -300,6 +300,13 @@
         .detail-meta { color: var(--text-sub); font-size: 0.85rem; line-height: 1.5; }
         .detail-fields { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-top: auto; }
         .detail-fields label { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--text-sub); }
+        .memo-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
+        .memo-link:hover { color: #fff; }
+        @media (hover: hover) { .book-overlay a.memo-link { pointer-events: auto; } }
+        .memo-links { display: flex; flex-wrap: wrap; gap: 6px; }
+        .memo-links:not(:empty) { margin-top: 8px; }
+        .memo-link-chip { font-size: 0.75rem; color: var(--accent); border: 1px solid #2a2a2a; border-radius: 12px; padding: 3px 10px; text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .memo-link-chip:hover { border-color: var(--accent); }
         .memo-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
         .memo-head span:first-child { font-size: 0.8rem; font-weight: 900; color: var(--accent); letter-spacing: 0.15em; }
         #dSaveState { font-size: 0.75rem; color: var(--text-sub); }
@@ -665,7 +672,8 @@
                 </div>
             </div>
             <div class="memo-head"><span>MEMO</span><span id="dSaveState"></span></div>
-            <textarea id="dMemo" placeholder="읽고 싶은 이유, 추천해 준 사람, 떠오른 생각을 자유롭게 적어 두세요. 입력하면 자동 저장됩니다."></textarea>
+            <textarea id="dMemo" placeholder="읽고 싶은 이유, 추천해 준 사람, 떠오른 생각을 자유롭게 적어 두세요. 링크를 붙여 넣으면 아래에서 바로 열 수 있어요. 입력하면 자동 저장됩니다."></textarea>
+            <div class="memo-links" id="dMemoLinks"></div>
             <div class="detail-actions">
                 <a id="dLink" class="btn" target="_blank" rel="noopener">예스24에서 보기 ↗</a>
                 <button class="btn btn-danger" data-action="delete-current">이 책 삭제</button>
@@ -828,6 +836,38 @@
         }
         function displayDate(v) { const iso = toISODate(v); return iso ? iso.replace(/-/g, '.') : (v || ''); }
         function hasMemo(b) { return !!(b.memo && b.memo.trim()); }
+
+        // 메모 속 주소(http://, https://, www.)를 찾아 링크로 만든다. 주소 끝의 문장부호·닫는 괄호는 뺀다.
+        const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+        function trimUrl(u) {
+            let url = u.replace(/[.,;:!?'"”’)\]}>…]+$/, '');
+            // 주소 안에 여는 괄호가 있으면 짝이 맞는 닫는 괄호는 살린다 (위키 주소 등)
+            while (url.length < u.length && (url.split('(').length > url.split(')').length) && u[url.length] === ')') url += ')';
+            return url;
+        }
+        function memoUrls(text) {
+            return [...new Set((String(text || '').match(URL_RE) || []).map(trimUrl))]
+                .map(u => (/^www\./i.test(u) ? `https://${u}` : u)).filter(u => safeLink(u));
+        }
+        function shortUrl(u) {
+            const t = u.replace(/^(https?:\/\/)?(www\.)?/i, '').replace(/\/$/, '');
+            return t.length > 42 ? t.slice(0, 40) + '…' : t;
+        }
+        // 메모 텍스트를 이스케이프하면서 주소만 <a>로 바꾼다
+        function linkifyMemo(text) {
+            const str = String(text || '');
+            let out = '', last = 0;
+            for (const m of str.matchAll(URL_RE)) {
+                const raw = trimUrl(m[0]);
+                const href = /^www\./i.test(raw) ? `https://${raw}` : raw;
+                out += esc(str.slice(last, m.index));
+                out += safeLink(href)
+                    ? `<a class="memo-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(href)}">${esc(shortUrl(raw))}</a>`
+                    : esc(raw);
+                last = m.index + raw.length;
+            }
+            return out + esc(str.slice(last));
+        }
         function safeLink(url) { return /^https?:\/\//i.test(url || '') ? url : ''; }
 
         function findShelf(id) { return shelves.find(s => s.id === id); }
@@ -1326,6 +1366,7 @@
                 const found = findBook(currentBookId);
                 if (!found) return;
                 found.book.memo = memo.value;
+                renderMemoLinks();
                 document.getElementById('dSaveState').innerText = '저장 대기...';
                 scheduleSave(800);
             });
@@ -1377,7 +1418,7 @@
                     <img class="mini-cover" src="${esc(b.cover)}" loading="lazy" alt="">
                     <div class="row-main">
                         <div class="row-title">${esc(b.title)}<small class="author-tag">${esc(b.author)}</small></div>
-                        ${memo ? `<div class="row-memo">💬 ${esc(b.memo.trim())}</div>` : ''}
+                        ${memo ? `<div class="row-memo">💬 ${linkifyMemo(b.memo.trim())}</div>` : ''}
                         ${availChips(b)}
                     </div>
                     <span class="row-date">${esc(displayDate(b.addedDate))}</span>
@@ -1399,7 +1440,7 @@
                     <div class="book-hover-title">${esc(b.title)}</div>
                     <div class="book-hover-author">${esc(b.author)}</div>
                     <div class="book-date">${esc(displayDate(b.addedDate))}</div>
-                    ${memo ? `<div class="book-memo-preview">${esc(b.memo.trim())}</div>` : ''}
+                    ${memo ? `<div class="book-memo-preview">${linkifyMemo(b.memo.trim())}</div>` : ''}
                     ${availChips(b)}
                 </div>
             </div>`;
@@ -1765,6 +1806,7 @@
             document.getElementById('dShelf').innerHTML = shelfOptions(found.shelf.id);
             document.getElementById('dDate').value = toISODate(b.addedDate);
             document.getElementById('dMemo').value = b.memo || '';
+            renderMemoLinks();
             renderAvailSection();
             document.getElementById('dSaveState').innerText = '';
             const link = document.getElementById('dLink');
@@ -1779,6 +1821,13 @@
             document.body.style.overflow = 'hidden';
             // 메모가 없으면 바로 입력할 수 있게 포커스 (모바일에선 키보드가 갑자기 뜨지 않도록 제외)
             if (!hasMemo(b) && matchMedia('(hover: hover)').matches) setTimeout(() => document.getElementById('dMemo').focus(), 50);
+        }
+
+        // 상세 창 메모 아래: 메모에 적은 주소를 누를 수 있는 링크로 보여 준다
+        function renderMemoLinks() {
+            const urls = memoUrls(document.getElementById('dMemo').value);
+            document.getElementById('dMemoLinks').innerHTML = urls.map(u =>
+                `<a class="memo-link-chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">🔗 ${esc(shortUrl(u))} ↗</a>`).join('');
         }
 
         function closeBook(doRender = true) {
@@ -2388,7 +2437,7 @@
             card.innerHTML = `<div class="hc-title">${esc(b.title)}</div>
                 <div class="hc-sub">${esc(b.author)}${b.author ? ' · ' : ''}${esc(displayDate(b.addedDate))} 추가</div>
                 ${availChips(b)}
-                ${hasMemo(b) ? `<div class="hc-memo">${esc(b.memo.trim())}</div>` : ''}`;
+                ${hasMemo(b) ? `<div class="hc-memo">${linkifyMemo(b.memo.trim())}</div>` : ''}`;
             const r = el.getBoundingClientRect();
             const w = 260;
             let left = r.right + 10;
@@ -2409,6 +2458,7 @@
                 document.querySelectorAll('.color-palette.open').forEach(p => p.classList.remove('open'));
             }
             if (action !== 'toggle-menu') closeMenus();
+            if (e.target.closest('a.memo-link')) return; // 메모 속 링크는 책 상세 창 대신 링크를 연다
             if (!el) return;
             const id = el.dataset.id;
             const shelfId = el.dataset.shelfId;
