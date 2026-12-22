@@ -184,6 +184,15 @@
         #customRange { display: none; align-items: center; gap: 6px; }
         #customRange.show { display: flex; }
 
+        .avail-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -0.2rem 10px 1.2rem; font-size: 0.8rem; color: var(--text-sub); }
+        .af-label { font-weight: 600; }
+        .af-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .af-chip { background: transparent; border: 1px solid #2a2a2a; color: #aaa; border-radius: 14px; padding: 4px 12px; font-size: 0.76rem; cursor: pointer; font-family: inherit; white-space: nowrap; transition: 0.15s; }
+        .af-chip:hover { border-color: #555; color: #ddd; }
+        .af-chip.s-Y { border-color: var(--accent); color: var(--accent); background: rgba(0,255,136,0.08); }
+        .af-chip.s-L { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
+        .af-chip.s-N { border-color: var(--danger); color: var(--danger); background: rgba(255,71,87,0.08); }
+        .af-hint { font-size: 0.7rem; color: #555; }
         .filter-summary { display: none; align-items: center; gap: 12px; margin: 0 10px 2rem; font-size: 0.8rem; color: var(--text-sub); }
         .filter-summary.show { display: flex; }
         .filter-summary b { color: var(--accent); }
@@ -602,10 +611,6 @@
                             <input type="date" id="dateFrom"> ~ <input type="date" id="dateTo">
                         </span>
                     </div>
-                    <div class="control-group">
-                        <span>읽을 곳</span>
-                        <select id="availFilter"></select>
-                    </div>
                     <div class="control-group"><label><input type="checkbox" id="memoOnly"> 메모 있는 책만</label></div>
                 </div>
                 <div class="control-right">
@@ -623,6 +628,11 @@
                         <div class="menu-pop" id="checkMenu"></div>
                     </div>
                 </div>
+            </div>
+            <div class="avail-filter">
+                <span class="af-label">읽을 곳</span>
+                <span id="availChipsBar" class="af-chips"></span>
+                <span class="af-hint">칩을 누를 때마다 있음 → (대출가능) → 없음 → 전체로 바뀌고, 여러 개를 함께 걸 수 있어요</span>
             </div>
             <div class="filter-summary" id="filterSummary">
                 <span id="filterSummaryText"></span>
@@ -791,9 +801,11 @@
 
         // 보기 설정은 브라우저에 기억해 둔다 (검색어는 제외)
         const ui = Object.assign(
-            { view: 'cover', horizontal: false, date: 'all', from: '', to: '', memoOnly: false, avail: 'all', targetShelfId: '' },
+            { view: 'cover', horizontal: false, date: 'all', from: '', to: '', memoOnly: false, af: {}, targetShelfId: '' },
             safeParse(localStorage.getItem(UI_KEY)) || {}
         );
+        delete ui.avail; // 예전 단일 선택 필터(목록형)는 출처별 칩(ui.af)으로 바뀌었다
+        if (!ui.af || typeof ui.af !== 'object') ui.af = {};
         function saveUI() { localStorage.setItem(UI_KEY, JSON.stringify(ui)); }
 
         // 도서관/전자도서관 설정 (이 브라우저에 저장)
@@ -1214,7 +1226,7 @@
             }
         }
 
-        function filtersActive() { return !!(getQuery() || ui.memoOnly || ui.date !== 'all' || ui.avail !== 'all'); }
+        function filtersActive() { return !!(getQuery() || ui.memoOnly || ui.date !== 'all' || Object.values(ui.af).some(Boolean)); }
 
         // 읽을 곳 필터 (도서관 소장 / 밀리 / 대학 전자도서관)
         // 지역 설정을 바꾸면 예전 지역의 결과는 쓰지 않는다
@@ -1234,39 +1246,54 @@
                 univ: a.univ || ''
             };
         }
-        const AVAIL_FILTERS = {
-            all: () => true,
-            focusLoan: i => i.loan,
-            focus: i => i.focus > 0,
-            seoul: i => i.seoul > 0,
-            ebook: i => i.ebook === 'Y',
-            ebookLoan: i => i.ebookLoan,
-            millie: i => i.millie === 'Y',
-            univ: i => i.univ === 'Y',
-            anywhere: i => i.seoul > 0 || i.ebook === 'Y' || i.millie === 'Y' || i.univ === 'Y',
-            nowhere: i => i.checked && i.seoul === 0 && i.ebook !== 'Y' && i.millie !== 'Y' && i.univ !== 'Y',
-            unchecked: i => !i.checked,
-            millieUnchecked: i => !i.millie,
-            univUnchecked: i => !i.univ
-        };
+        // 읽을 곳 필터: 출처마다 [전체 / 있음 / (대출가능) / 없음]을 골라 함께 건다 (AND)
+        //  - 없음 = 확인했는데 없는 책 (아직 확인하지 않은 책은 포함하지 않는다)
+        function availSources() {
+            const list = [{ key: 'paper', label: `${focusLabel()} 종이책`, loan: true }];
+            if (ebookUrl()) list.push({ key: 'ebook', label: ebookLabel(), loan: true });
+            list.push({ key: 'seoul', label: '서울 공공도서관' }, { key: 'millie', label: '밀리의 서재' });
+            if (univTemplate() || (settings.univName || '').trim()) list.push({ key: 'univ', label: univLabel() });
+            list.push({ key: 'buy', label: '🛒 읽을 곳 없음', toggle: true });
+            return list;
+        }
+        function sourceState(i, key) {
+            switch (key) {
+                case 'paper': return { Y: i.focus > 0, L: i.loan, N: i.checked && i.focus === 0 };
+                case 'ebook': return { Y: i.ebook === 'Y', L: i.ebookLoan, N: i.ebook === 'N' };
+                case 'seoul': return { Y: i.seoul > 0, N: i.checked && i.seoul === 0 };
+                case 'millie': return { Y: i.millie === 'Y', N: i.millie === 'N' };
+                case 'univ': return { Y: i.univ === 'Y', N: i.univ === 'N' };
+                // 도서관 확인을 마쳤고 어디에도 없는 책 (사야 하는 책)
+                case 'buy': return { Y: i.checked && i.seoul === 0 && i.ebook !== 'Y' && i.millie !== 'Y' && i.univ !== 'Y' };
+            }
+            return {};
+        }
+        function availOk(i) {
+            return Object.entries(ui.af).every(([key, v]) => !v || !!sourceState(i, key)[v]);
+        }
+        function nextAfState(src, cur) {
+            const order = src.toggle ? ['', 'Y'] : src.loan ? ['', 'Y', 'L', 'N'] : ['', 'Y', 'N'];
+            return order[(order.indexOf(cur || '') + 1) % order.length];
+        }
+        function afChipText(src, v) {
+            if (src.toggle) return src.label;
+            return v === 'Y' ? `✓ ${src.label} 있음` : v === 'L' ? `⚡ ${src.label} 대출가능` : v === 'N' ? `✕ ${src.label} 없음` : src.label;
+        }
         function buildAvailOptions() {
-            const opts = [
-                ['all', '전체'],
-                ['focusLoan', `${focusLabel()} 종이책 지금 대출 가능`],
-                ['focus', `${focusLabel()} 종이책 소장`],
-                ...(ebookUrl() ? [['ebookLoan', `${ebookLabel()} 지금 대출 가능`], ['ebook', `${ebookLabel()} 있음`]] : []),
-                ['seoul', '서울 공공도서관 소장'],
-                ['millie', '밀리의 서재 있음'],
-                ['univ', `${univLabel()} 있음`],
-                ['anywhere', '어디서든 읽을 수 있음'],
-                ['nowhere', '읽을 곳 없음 (구매 필요)'],
-                ['unchecked', '도서관 미확인'],
-                ['millieUnchecked', '밀리 미확인'],
-                ['univUnchecked', `${univLabel()} 미확인`]
-            ];
-            if (!AVAIL_FILTERS[ui.avail]) ui.avail = 'all';
+            const srcs = availSources();
+            Object.keys(ui.af).forEach(k => { if (!srcs.some(x => x.key === k)) delete ui.af[k]; });
             buildCheckMenu();
-            document.getElementById('availFilter').innerHTML = opts.map(([v, t]) => `<option value="${v}" ${v === ui.avail ? 'selected' : ''}>${esc(t)}</option>`).join('');
+            document.getElementById('availChipsBar').innerHTML = srcs.map(src => {
+                const v = ui.af[src.key] || '';
+                return `<button class="af-chip ${v ? 's-' + v : ''}" data-action="af-cycle" data-key="${src.key}">${esc(afChipText(src, v))}</button>`;
+            }).join('');
+        }
+        function cycleAvailFilter(key) {
+            const src = availSources().find(x => x.key === key);
+            if (!src) return;
+            const v = nextAfState(src, ui.af[key]);
+            if (v) ui.af[key] = v; else delete ui.af[key];
+            saveUI(); buildAvailOptions(); render();
         }
 
         // [🔎 읽을 곳 확인 ▾] 메뉴: 자동 확인 + 직접 확인(연속 확인 모드)
@@ -1297,10 +1324,10 @@
         function makeMatcher() {
             const q = getQuery();
             const range = dateRange();
-            const availOk = AVAIL_FILTERS[ui.avail] || AVAIL_FILTERS.all;
+            const afOn = Object.values(ui.af).some(Boolean);
             return b => {
                 if (ui.memoOnly && !hasMemo(b)) return false;
-                if (!availOk(availInfo(b))) return false;
+                if (afOn && !availOk(availInfo(b))) return false;
                 if (range) {
                     const d = toISODate(b.addedDate);
                     if (!d || d < range[0] || d > range[1]) return false;
@@ -1315,8 +1342,8 @@
 
         function resetFilters() {
             document.getElementById('shelfInnerSearch').value = '';
-            ui.date = 'all'; ui.from = ''; ui.to = ''; ui.memoOnly = false; ui.avail = 'all';
-            saveUI(); syncControls(); render();
+            ui.date = 'all'; ui.from = ''; ui.to = ''; ui.memoOnly = false; ui.af = {};
+            saveUI(); buildAvailOptions(); syncControls(); render();
         }
 
         /* =========================================================
@@ -1339,7 +1366,6 @@
                 e.target.value = ''; // 같은 파일을 다시 골라도 동작하게
                 if (file) importBooks(file);
             });
-            document.getElementById('availFilter').addEventListener('change', e => { ui.avail = e.target.value; saveUI(); render(); });
             document.getElementById('viewMode').addEventListener('change', e => { ui.view = e.target.value; saveUI(); render(); });
             document.getElementById('optHorizontal').addEventListener('change', e => { ui.horizontal = e.target.checked; saveUI(); render(); });
             document.getElementById('targetShelf').addEventListener('change', e => { ui.targetShelfId = e.target.value; saveUI(); });
@@ -1386,7 +1412,6 @@
             document.getElementById('dateFrom').value = ui.from;
             document.getElementById('dateTo').value = ui.to;
             document.getElementById('memoOnly').checked = ui.memoOnly;
-            document.getElementById('availFilter').value = ui.avail;
             document.getElementById('customRange').classList.toggle('show', ui.date === 'custom');
         }
 
@@ -2265,7 +2290,7 @@
                     <div class="review-bar"><div style="width:100%"></div></div>
                     <div class="review-done">
                         있음 <b>${counts.Y}</b>권 · 없음 <b>${counts.N}</b>권 · 건너뜀 <b>${counts.skip}</b>권<br>
-                        <small style="color:var(--text-sub)">[읽을 곳] 필터에서 "${esc(label)} 있음"을 고르면 모아 볼 수 있어요.</small>
+                        <small style="color:var(--text-sub)">[읽을 곳]의 "${esc(label)}" 칩을 누르면 모아 볼 수 있어요.</small>
                     </div>
                     <div class="detail-actions">${review.history.length ? '<button class="btn" data-action="review-prev">← 이전 책</button>' : '<span></span>'}<button class="btn btn-accent" data-action="close-review">닫기</button></div>`;
                 return;
@@ -2482,6 +2507,7 @@
                     break;
                 }
                 case 'menu-cmd': runMenuCmd(el.dataset.cmd); break;
+                case 'af-cycle': cycleAvailFilter(el.dataset.key); break;
                 case 'toggle-expand': {
                     const shelfEl = el.closest('.shelf-wrapper');
                     if (expandedShelves.has(shelfId)) {
