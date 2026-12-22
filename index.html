@@ -351,14 +351,9 @@
         .menu-pop hr { border: none; border-top: 1px solid #222; margin: 4px 0; }
         body:not(.authed) .auth-only { display: none !important; }
 
-        .help-fab {
-            position: fixed; bottom: 30px; right: 30px; width: 56px; height: 56px;
-            background: var(--accent); color: #000; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 24px; cursor: pointer; box-shadow: 0 10px 30px rgba(0,255,136,0.3);
-            z-index: 999; transition: 0.3s; border: none;
-        }
-        .help-fab:hover { transform: scale(1.1) rotate(10deg); }
+        .readinglab-link { display: block; width: 40px; height: 40px; flex-shrink: 0; transition: transform 0.2s; }
+        .readinglab-link svg { width: 100%; height: 100%; display: block; filter: drop-shadow(3px 3px 0 rgba(0,0,0,1)); }
+        .readinglab-link:hover { transform: translate(-1px, -1px) scale(1.05); }
 
         /* --- 선택 바 / 토스트 / 책등 호버 카드 --- */
         #selectionBar {
@@ -492,7 +487,6 @@
             .detail-layout img { width: 84px; }
             .detail-info h3 { font-size: 1.05rem; }
             #dMemo { min-height: 160px; }
-            .help-fab { width: 48px; height: 48px; font-size: 20px; bottom: 20px; right: 20px; }
             #selectionBar { bottom: 20px; padding: 8px 10px 8px 16px; }
             .avail-row { flex-wrap: wrap; }
             .avail-name { width: auto; flex: 1; }
@@ -504,19 +498,6 @@
 </head>
 <body>
 
-<a href="https://hwiruruk.github.io/readinglab/"
-   title="Reading Lab 메인으로 돌아가기"
-   style="position: fixed; top: 90px; right: 20px; width: 60px; height: 60px; z-index: 9999; cursor: pointer; transition: transform 0.2s;"
-   onmouseover="this.style.transform='translate(-2px, -2px) scale(1.05)'"
-   onmouseout="this.style.transform='translate(0, 0) scale(1)'">
-    <svg viewBox="0 0 100 100" style="width: 100%; height: 100%; filter: drop-shadow(4px 4px 0px rgba(0,0,0,1));">
-        <rect x="10" y="60" width="70" height="25" fill="#FFFFFF" stroke="black" stroke-width="4" />
-        <rect x="15" y="38" width="75" height="22" fill="#93B6CC" stroke="black" stroke-width="4" />
-        <rect x="25" y="15" width="60" height="23" fill="#903B31" stroke="black" stroke-width="4" />
-        <line x1="10" y1="72" x2="80" y2="72" stroke="black" stroke-width="3" />
-        <line x1="15" y1="49" x2="90" y2="49" stroke="black" stroke-width="3" />
-    </svg>
-</a>
 
     <div class="container">
         <header>
@@ -542,6 +523,15 @@
                         <button class="auth-only menu-danger" data-action="menu-cmd" data-cmd="logout">로그아웃</button>
                     </div>
                 </div>
+                <a class="readinglab-link" href="https://hwiruruk.github.io/readinglab/" title="Reading Lab 메인으로 돌아가기">
+                    <svg viewBox="0 0 100 100" aria-hidden="true">
+                        <rect x="10" y="60" width="70" height="25" fill="#FFFFFF" stroke="black" stroke-width="4" />
+                        <rect x="15" y="38" width="75" height="22" fill="#93B6CC" stroke="black" stroke-width="4" />
+                        <rect x="25" y="15" width="60" height="23" fill="#903B31" stroke="black" stroke-width="4" />
+                        <line x1="10" y1="72" x2="80" y2="72" stroke="black" stroke-width="3" />
+                        <line x1="15" y1="49" x2="90" y2="49" stroke="black" stroke-width="3" />
+                    </svg>
+                </a>
             </div>
         </header>
 
@@ -650,7 +640,6 @@
     <div id="toast"><span id="toastMsg"></span><button id="toastAction"></button></div>
     <div id="hoverCard"></div>
 
-    <button class="help-fab" onclick="toggleGuide(true)" title="사용 가이드">❔</button>
 
     <!-- 책 상세 / 메모 모달 -->
     <div id="bookModal" class="modal" data-action="close-book">
